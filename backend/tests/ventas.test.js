@@ -5,7 +5,10 @@ const pagosService = require('../src/modules/pagos/pagos.service');
 const ventasService = require('../src/modules/ventas/ventas.service');
 const graph = require('../src/modules/whatsapp/whatsapp.graph');
 const { esperarPendientes } = require('../src/utils/segundoPlano');
-const { db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin, crearCliente, fijarStockCedro, idCedro } = require('./helpers/bd');
+const { textoVisible } = require('../src/modules/whatsapp/whatsapp.plantillas');
+const {
+  db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin, crearCliente, mensajeDelCliente, fijarStockCedro, idCedro,
+} = require('./helpers/bd');
 
 afterAll(() => db.pool.end());
 
@@ -25,6 +28,7 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     ventas = (await crearUsuarioConToken('VENTAS')).token;
     taller = (await crearUsuarioConToken('TALLER')).token;
     cliente = await crearCliente();
+    await mensajeDelCliente(cliente.id); // escribió hace poco: los avisos le llegan como texto
     cedro = await idCedro();
     usuarioAdmin = (await db.query("SELECT id, nombre, rol FROM usuarios WHERE rol = 'ADMIN' LIMIT 1")).rows[0];
   });
@@ -36,10 +40,10 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
   const conEncargado = (numero) => db.query('UPDATE configuracion_negocio SET whatsapp_avisos = $1', [numero]);
 
   /** Portón corredizo de 4 × 2,20 en Cedro: 21.736 Bs (anticipo del 50 %: 10.868 Bs) y 9,68 m² de madera. */
-  async function nuevoPedido() {
+  async function nuevoPedido(clienteId = cliente.id) {
     return (await pedidosService.crearPedido(
       { tipo_porton: 'CORREDIZO', madera_id: cedro, ancho_m: 4, alto_m: 2.2, accesorios: [], fuera_ciudad: false },
-      { clienteId: cliente.id, canal: 'WHATSAPP' },
+      { clienteId, canal: 'WHATSAPP' },
     )).codigo;
   }
 
@@ -49,7 +53,10 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     try {
       await accion();
       await esperarPendientes();
-      return espia.mock.calls.filter(([numero]) => numero === ENCARGADO).map(([, mensaje]) => mensaje.text.body);
+      const mensajes = espia.mock.calls.filter(([numero]) => numero === ENCARGADO).map(([, mensaje]) => mensaje);
+      // Al encargado siempre le llega la plantilla aprobada, con el tipo de aviso y el detalle como parámetros.
+      expect(mensajes.every((m) => m.template?.name === 'machobol_aviso_encargado')).toBe(true);
+      return mensajes.map((m) => m.template.components[0].parameters.map((p) => p.text));
     } finally {
       espia.mockRestore();
       await conEncargado(null);
@@ -79,7 +86,8 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     const codigo = await nuevoPedido();
     const avisos = await avisosAlEncargado(() => ventasService.solicitarReunion(codigo, { wa_id: cliente.wa_id, preferencia: 'Jueves 18:00' }));
     expect(avisos).toEqual([
-      `*📅 Nueva solicitud de reunión*\nPedido ${codigo} · Juan Pérez (+591 71234567) · total referencial 21.736,00 Bs.\nPrefiere: Jueves 18:00.`,
+      // Los parámetros de una plantilla no admiten saltos de línea: el detalle llega en una sola línea.
+      ['📅 Nueva solicitud de reunión', `Pedido ${codigo} · Juan Pérez (+591 71234567) · total referencial 21.736,00 Bs. Prefiere: Jueves 18:00.`],
     ]);
   });
 
@@ -103,6 +111,26 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
 
     expect((await api(ventas, 'patch', `/pedidos/${codigo}/reunion`).send({ fecha_reunion: '2020-01-01T10:00:00-04:00' })).status).toBe(400);
     expect((await api(taller, 'patch', `/pedidos/${codigo}/reunion`).send({ fecha_reunion: fecha.toISOString() })).status).toBe(403);
+  });
+
+  it('si el cliente no escribió en las últimas 24 h, el aviso le llega en la plantilla aprobada', async () => {
+    const otro = await crearCliente('59171234568', 'Ana Rojas');
+    await mensajeDelCliente(otro.id, 25);
+    const codigo = await nuevoPedido(otro.id);
+    const fecha = new Date(Date.now() + 3 * 86_400_000);
+    fecha.setUTCHours(14, 0, 0, 0);
+
+    expect((await api(ventas, 'patch', `/pedidos/${codigo}/reunion`).send({ fecha_reunion: fecha.toISOString() })).status).toBe(200);
+    await esperarPendientes();
+    const { rows: [ultimo] } = await db.query(
+      "SELECT contenido FROM mensajes_whatsapp WHERE cliente_id = $1 AND direccion = 'OUT' ORDER BY id DESC LIMIT 1",
+      [otro.id],
+    );
+    expect(ultimo.contenido).toMatchObject({ type: 'template', template: { name: 'machobol_novedad_pedido', language: { code: 'es' } } });
+    expect(textoVisible(ultimo.contenido)).toMatch(new RegExp(
+      `^Hola, le escribimos de MACHOBOL sobre su pedido ${codigo}\\.\\n\\nSu reunión con un asesor de MACHOBOL por el pedido \\*${codigo}\\* `
+      + 'quedó agendada para el \\d{2}/\\d{2}/\\d{4} 10:00\\. Si necesita cambiarla, escríbanos por aquí\\.\\n\\nSi tiene alguna consulta',
+    ));
   });
 
   it('el precio acordado (solo Admin, con motivo) queda en el historial con el anterior y no baja de lo pagado', async () => {
@@ -170,8 +198,8 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     expect(madera.stock_actual_m2).toBe('5.3200');
 
     expect(avisos).toEqual(expect.arrayContaining([
-      expect.stringMatching(/^\*⚠️ Madera insuficiente\*\nPedido MCH-\d{4}-\d{4}: se necesitan 9,68 m² de Cedro 1″ y hay 5,32 m²\./),
-      expect.stringMatching(/^\*⚠️ Stock bajo\*\nCedro 1″ quedó con 5,32 m² \(mínimo 20,00 m²\) tras iniciar el pedido MCH-\d{4}-\d{4}\.$/),
+      ['⚠️ Madera insuficiente', expect.stringMatching(/^Pedido MCH-\d{4}-\d{4}: se necesitan 9,68 m² de Cedro 1″ y hay 5,32 m²\./)],
+      ['⚠️ Stock bajo', expect.stringMatching(/^Cedro 1″ quedó con 5,32 m² \(mínimo 20,00 m²\) tras iniciar el pedido MCH-\d{4}-\d{4}\.$/)],
     ]));
   });
 

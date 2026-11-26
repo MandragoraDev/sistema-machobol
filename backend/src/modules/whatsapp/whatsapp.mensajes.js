@@ -37,6 +37,30 @@ function extraerMensajes(notificacion) {
 }
 
 /**
+ * Mensajes del sistema que Meta no pudo entregar: `[{ waId, waMessageId, errores: [{ codigo, titulo, detalle }] }]`.
+ * Llegan como avisos de estado "failed"; p. ej. 131047 (fuera de la ventana de 24 h, faltó la plantilla) o 131030
+ * (con el número de prueba, el destinatario no está en la lista de números permitidos).
+ */
+function extraerFallos(notificacion) {
+  const fallos = [];
+  if (notificacion?.object !== 'whatsapp_business_account') return fallos;
+  for (const entrada of lista(notificacion.entry)) {
+    for (const cambio of lista(entrada?.changes)) {
+      if (cambio?.field !== 'messages') continue;
+      for (const estado of lista(cambio.value?.statuses)) {
+        if (estado?.status !== 'failed') continue;
+        fallos.push({
+          waId: estado.recipient_id ?? null,
+          waMessageId: estado.id ?? null,
+          errores: lista(estado.errors).map((e) => ({ codigo: e?.code, titulo: e?.title, detalle: e?.error_data?.details })),
+        });
+      }
+    }
+  }
+  return fallos;
+}
+
+/**
  * Texto que se reenvía a Rasa, o null si el tipo de mensaje no se procesa (audio, imagen, ubicación…).
  * En texto libre se quita la "/" inicial: en Rasa, "/intent{...}" fuerza un intent con entidades,
  * y eso solo debe llegar desde los botones que envía el propio bot.
@@ -97,4 +121,4 @@ function aMensajesWhatsApp(respuestasRasa) {
   return salida;
 }
 
-module.exports = { extraerMensajes, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto };
+module.exports = { extraerMensajes, extraerFallos, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto };

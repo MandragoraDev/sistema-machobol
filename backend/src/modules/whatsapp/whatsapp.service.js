@@ -4,7 +4,7 @@ const whatsappRepository = require('./whatsapp.repository');
 const rasa = require('./whatsapp.rasa');
 const { enviarYRegistrar } = require('./whatsapp.envio');
 const { prepararAdjunto } = require('./whatsapp.adjuntos');
-const { extraerMensajes, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto } = require('./whatsapp.mensajes');
+const { extraerMensajes, extraerFallos, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto } = require('./whatsapp.mensajes');
 
 const SOLO_TEXTO = 'Por ahora solo puedo leer mensajes de texto. ¿Me lo escribe, por favor?';
 const SIN_ASISTENTE = 'Disculpe, en este momento no puedo responderle. Un asesor de MACHOBOL le escribirá en breve.';
@@ -16,6 +16,9 @@ const SIN_ADJUNTO = 'No pude adjuntar el documento. Un asesor se lo enviará en 
  * Un mensaje ya registrado (webhook repetido) se ignora.
  */
 async function recibirNotificacion(notificacion) {
+  for (const fallo of extraerFallos(notificacion)) {
+    logger.warn(fallo, 'Meta no pudo entregar un mensaje de WhatsApp');
+  }
   for (const { waId, nombre, mensaje } of extraerMensajes(notificacion)) {
     const clienteId = await whatsappRepository.registrarCliente(waId, nombre);
     const esNuevo = await whatsappRepository.registrarEntrante(mensaje.id, clienteId, mensaje);

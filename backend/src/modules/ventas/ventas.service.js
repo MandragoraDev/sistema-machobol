@@ -98,7 +98,7 @@ async function agendarReunion(codigo, { fecha_reunion }, usuario) {
   });
   whatsappEnvio.notificar(pedido.wa_id, pedido.cliente_id,
     `Su reunión con un asesor de MACHOBOL por el pedido *${pedido.codigo}* quedó agendada para el ${formatearFechaHora(fecha)}. `
-    + 'Si necesita cambiarla, escríbanos por aquí.');
+    + 'Si necesita cambiarla, escríbanos por aquí.', pedido.codigo);
 }
 
 /** Precio final acordado con el cliente. Queda en el historial con el precio anterior, el usuario y el motivo. */
@@ -175,7 +175,7 @@ async function iniciarProduccion(codigo, usuario) {
     avisos.avisarEncargado('MADERA_INSUFICIENTE',
       `Pedido ${pedido.codigo}: ${efecto.detalle}. El anticipo ya está cubierto: registra el ingreso de madera y pulsa «Reintentar producción» en su ficha.`);
     whatsappEnvio.notificar(pedido.wa_id, pedido.cliente_id,
-      `Recibimos su anticipo del pedido *${pedido.codigo}*. Un asesor le escribirá para confirmar la fecha de inicio de la fabricación.`);
+      `Recibimos su anticipo del pedido *${pedido.codigo}*. Un asesor le escribirá para confirmar la fecha de inicio de la fabricación.`, pedido.codigo);
     return { resultado, mensaje: `Falta madera: ${efecto.detalle}. El pedido quedó en revisión de stock y se avisó al encargado.` };
   }
 
@@ -188,7 +188,7 @@ async function iniciarProduccion(codigo, usuario) {
   const { tiempo_fabricacion: tiempo } = await configuracionService.obtener();
   whatsappEnvio.notificar(pedido.wa_id, pedido.cliente_id,
     `¡Recibimos su anticipo! Su pedido *${pedido.codigo}* ya está en producción (etapa 1 de 11: ${fase.nombre}). `
-    + `Tiempo estimado de fabricación: ${tiempo.charAt(0).toLowerCase()}${tiempo.slice(1)}. Le iremos informando el avance por este chat.`);
+    + `Tiempo estimado de fabricación: ${tiempo.charAt(0).toLowerCase()}${tiempo.slice(1)}. Le iremos informando el avance por este chat.`, pedido.codigo);
   return { resultado, mensaje: 'Producción iniciada: el pedido entró a la fase 1.' };
 }
 

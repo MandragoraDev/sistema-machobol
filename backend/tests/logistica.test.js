@@ -4,7 +4,9 @@ const pedidosService = require('../src/modules/pedidos/pedidos.service');
 const pagosService = require('../src/modules/pagos/pagos.service');
 const ventasService = require('../src/modules/ventas/ventas.service');
 const { esperarPendientes } = require('../src/utils/segundoPlano');
-const { db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin, crearCliente, fijarStockCedro, idCedro } = require('./helpers/bd');
+const {
+  db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin, crearCliente, mensajeDelCliente, fijarStockCedro, idCedro,
+} = require('./helpers/bd');
 
 afterAll(() => db.pool.end());
 
@@ -22,6 +24,7 @@ describeConBD('Calendario logístico y trazabilidad (R-13)', () => {
     taller = (await crearUsuarioConToken('TALLER', { nombre: 'Rosa Taller' })).token;
     ventas = (await crearUsuarioConToken('VENTAS')).token;
     cliente = await crearCliente();
+    await mensajeDelCliente(cliente.id); // escribió hace poco: los avisos le llegan como texto
     cedro = await idCedro();
     usuarioAdmin = (await db.query("SELECT id, nombre, rol FROM usuarios WHERE rol = 'ADMIN' LIMIT 1")).rows[0];
   });

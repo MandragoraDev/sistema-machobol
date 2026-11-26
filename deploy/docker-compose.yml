@@ -1,5 +1,5 @@
 # MACHOBOL en producción: panel + HTTPS (Caddy), API, Rasa, acciones y copia diaria de la base.
-# La base de datos es Supabase (São Paulo); no corre en este servidor.
+# La base de datos es Supabase (Ohio, us-east-2, la misma región que el servidor); no corre en este servidor.
 #
 #   cd deploy && docker compose up -d --build
 #

@@ -114,7 +114,7 @@ async function mover(codigo, { accion, desde, motivo = null }, usuario) {
 
   const aviso = accion === 'avanzar' && avisoAlCliente(resultado.destino, resultado.pedido, resultado.saldo);
   if (aviso) {
-    whatsappEnvio.notificar(resultado.pedido.wa_id, resultado.pedido.cliente_id, aviso);
+    whatsappEnvio.notificar(resultado.pedido.wa_id, resultado.pedido.cliente_id, aviso, resultado.pedido.codigo);
   }
   return detalle(codigo);
 }

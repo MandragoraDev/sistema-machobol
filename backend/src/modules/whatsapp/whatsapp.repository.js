@@ -34,4 +34,13 @@ async function registrarSaliente(waMessageId, clienteId, contenido) {
   );
 }
 
-module.exports = { registrarCliente, registrarEntrante, registrarSaliente };
+/** Cuándo llegó el último mensaje del cliente (null si nunca escribió): abre la ventana de 24 h de WhatsApp. */
+async function ultimoEntrante(clienteId) {
+  const { rows: [fila] } = await query(
+    "SELECT max(creado_en) AS ultimo FROM mensajes_whatsapp WHERE cliente_id = $1 AND direccion = 'IN'",
+    [clienteId],
+  );
+  return fila.ultimo;
+}
+
+module.exports = { registrarCliente, registrarEntrante, registrarSaliente, ultimoEntrante };

@@ -2,13 +2,13 @@
 // El número se configura en Configuración (configuracion_negocio.whatsapp_avisos). Sin número, el aviso solo queda en
 // el log: el panel muestra igualmente las alertas en el Dashboard.
 //
-// El encargado no es un cliente, así que sus mensajes no se guardan en mensajes_whatsapp.
-// Con WhatsApp real, un aviso fuera de la ventana de 24 h necesita una plantilla aprobada por Meta (Sprint 6, parte B).
+// El encargado no es un cliente, así que sus mensajes no se guardan en mensajes_whatsapp. Como no conversa con el bot,
+// su ventana de 24 h casi nunca está abierta: los avisos van siempre en la plantilla aprobada machobol_aviso_encargado.
 const logger = require('../../config/logger');
 const { enSegundoPlano } = require('../../utils/segundoPlano');
 const configuracionRepository = require('../configuracion/configuracion.repository');
 const graph = require('../whatsapp/whatsapp.graph');
-const { mensajeDeTexto } = require('../whatsapp/whatsapp.mensajes');
+const { PLANTILLAS, mensajeDePlantilla } = require('../whatsapp/whatsapp.plantillas');
 
 const SECCIONES = {
   MADERA_INSUFICIENTE: '⚠️ Madera insuficiente',
@@ -24,7 +24,7 @@ function avisarEncargado(tipo, texto) {
     logger.warn({ aviso: tipo, numero: numero ?? null }, texto);
     if (!numero) return;
     try {
-      await graph.enviar(numero, mensajeDeTexto(`*${SECCIONES[tipo]}*\n${texto}`));
+      await graph.enviar(numero, mensajeDePlantilla(PLANTILLAS.AVISO_ENCARGADO, [SECCIONES[tipo], texto]));
     } catch (err) {
       logger.error({ err, aviso: tipo }, 'No se pudo enviar el aviso al encargado');
     }

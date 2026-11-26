@@ -190,7 +190,7 @@ npm run pruebas:rendimiento     # tiempos de respuesta de los endpoints principa
 
 Las pruebas de aceptación (UAT) y la medición de tiempos se describen en [docs/UAT_MACHOBOL.md](docs/UAT_MACHOBOL.md).
 
-## Producción (servidor en AWS São Paulo)
+## Producción (servidor en AWS Ohio)
 
 Todo corre en contenedores Docker ([deploy/docker-compose.yml](deploy/docker-compose.yml)), junto a la base de Supabase:
 
@@ -217,6 +217,12 @@ deploy/subir.sh ubuntu@IP ruta/a/la/llave.pem   # sube el último commit y el mo
 
 El script conserva la versión anterior en `/opt/machobol/anterior` e imprime cómo volver a ella si algo falla.
 
+**Servidor actual:**
+- EC2 `t3.small` en Ohio, con `https://machobol.duckdns.org` apuntando a la IP fija 18.190.13.238.
+- Para entrar: `ssh -i ~/.ssh/machobol_lightsail ubuntu@machobol.duckdns.org`.
+- La llave privada no está en el repositorio; guarda una copia.
+- Para ver el estado: `cd /opt/machobol/actual/deploy && docker compose ps`.
+
 ## Scripts del backend
 
 | Script | Qué hace |
@@ -230,6 +236,7 @@ El script conserva la versión anterior en `/opt/machobol/anterior` e imprime c�
 | `npm run db:seed` | Carga los datos base (idempotente: no sobrescribe lo editado) |
 | `npm run db:migration:create -- <nombre>` | Crea una nueva migración SQL |
 | `npm run whatsapp:simular` | Simula un cliente de WhatsApp contra el webhook local (ver las secciones 3 y 4) |
+| `npm run whatsapp:plantillas` | Crea en Meta las plantillas de los avisos (o muestra su estado si ya existen). Fuera de las 24 h desde el último mensaje del cliente, WhatsApp solo deja enviar plantillas aprobadas. Necesita `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` |
 | `npm run demo:pedidos` | Crea pedidos de demostración en venta y en producción (consume madera; no se pueden borrar) |
 | `npm run pruebas:rendimiento` | Mide los tiempos de respuesta de los endpoints principales y guarda un informe (ver docs/UAT) |
 | `npm run tunel` | Abre un túnel HTTPS público hacia la API con cloudflared, para el webhook de Meta |

@@ -20,7 +20,7 @@ Sistema para MACHOBOL (portones y parques infantiles de madera) que automatiza:
 | API REST | Node.js 24 + Express 5 + `pg` | `/backend` | 4000 |
 | Panel web | React 19 + Vite + TailwindCSS | `/frontend` | 5173 |
 | Motor PLN | Rasa Open Source 3.6 (Python 3.10) | `/rasa_bot` | 5005 (servidor) · 5055 (acciones) |
-| Base de datos | PostgreSQL 17 en Supabase (São Paulo, sa-east-1); PostgreSQL 16 local solo para las pruebas | — | 5432 (Session pooler) |
+| Base de datos | PostgreSQL 17 en Supabase (Ohio, us-east-2, junto al servidor); PostgreSQL 16 local solo para las pruebas | — | 5432 (Session pooler) |
 
 ---
 
@@ -595,15 +595,43 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
   de seguridad, inicio de sesión a través de Caddy con el límite por IP, bot completo dentro de la red de Docker y copia
   de la base **restaurada** en un PostgreSQL vacío (datos, funciones y triggers; el historial sigue inmutable).
   Memoria en uso: ~1 GB (Rasa ≈ 914 MB, API ≈ 53 MB, acciones ≈ 32 MB, Caddy ≈ 15 MB).
-- [ ] Servidor en AWS São Paulo (x86, 4 GB recomendado), IP fija, puertos 80/443. Cuenta creada el 2026-11-24 (plan
-  gratuito, 100 USD de crédito hasta el 2027-05-24): primero se confirma si el plan permite Lightsail o solo EC2.
-  Acceso desde la terminal con `aws login` (AWS CLI ≥ 2.32, sin claves de acceso).
-- [ ] HTTPS con dominio (DuckDNS gratuito o dominio propio).
-- [ ] Endurecimiento: secretos nuevos de producción, contraseña nueva de la base y del Admin (CORS, modo producción y
-  proxy de confianza ya van en el compose).
-- [ ] Copia diaria de la base funcionando en el servidor (la restauración ya se probó en local).
-- App de Meta: webhook en el dominio, número de prueba y plantillas enviadas a aprobación (avisos al cliente y al
-  encargado).
+- [x] **Región (2026-11-26):** el plan gratuito de AWS (cuenta del 2026-11-24, 100 USD de crédito hasta el 2027-05-24)
+  solo permite crear recursos en la región de su proyecto, **Ohio (us-east-2)**: una política de la organización bloquea
+  São Paulo y Virginia. Para que servidor y base queden juntos (≈ 1–2 ms por consulta), la base se trasladó a un proyecto
+  nuevo de Supabase en Ohio (mismo script, verificación 16/16 ✅, API pública bloqueada) con el mismo contenido de prueba.
+  Desde Bolivia, cada petición cuesta ≈ 140 ms de ida y vuelta, una sola vez. Acceso a AWS con `aws login --region us-east-2`
+  (AWS CLI 2.42, credenciales temporales, sin claves de acceso).
+- [x] **Servidor (2026-11-26):** EC2 `t3.small` (2 vCPU x86, 2 GB + 2 GB de intercambio, disco gp3 de 20 GB cifrado,
+  Ubuntu 24.04) en Ohio, con IP fija 18.190.13.238 y solo los puertos 22, 80 y 443 abiertos. El plan gratuito no permite
+  Lightsail de 2 GB y el de 1 GB no alcanza (Rasa solo usa ~910 MB). Costo ≈ 20 USD/mes, descontado del crédito
+  (100 USD + 20 USD por crear un presupuesto de AWS con aviso al correo + 20 USD por la actividad de EC2): alcanza hasta
+  el vencimiento del plan (2027-05-24), pasadas las dos defensas, sin cobros a tarjeta. Créditos de CPU en modo
+  `standard`: tras la primera construcción el servidor queda limitado al 20 % hasta que recupera saldo, y Rasa tarda
+  ~3 min en cargar.
+- [x] **HTTPS** con `machobol.duckdns.org` (DuckDNS, gratuito) y certificado de Let's Encrypt obtenido por Caddy.
+- [x] **Secretos nuevos de producción** (JWT, token de servicio y de WhatsApp), solo en el servidor, en
+  `/opt/machobol/actual/deploy/.env`. CORS, modo producción y proxy de confianza ya van en el compose.
+- [x] **Copia diaria de la base** funcionando en el servidor (primera copia: 76 KB).
+- [x] **Verificado desde internet:**
+  - HTTP → HTTPS, el panel y sus rutas, `/api/health` con la base, y `/api/internal` bloqueado (404).
+  - Cabeceras de seguridad e inicio de sesión.
+  - Bot de punta a punta: saludo, ubicación con el mapa y formas de pago, leídas de la base.
+  - ≈ 0,15 s por petición con la conexión abierta.
+  - Tras reiniciar el servidor, todo vuelve solo en ~3 min.
+  - Memoria en uso: ~1,4 GB de 1,9 GB, con 19 MB de intercambio.
+- [ ] Contraseña nueva del Admin (desde el panel, Usuarios) y, opcional, de la base en Supabase (luego actualizar el
+  `.env` del servidor y `backend/.env`). Borrar el proyecto de Supabase de São Paulo.
+- [ ] **App de Meta (2026-11-26, en curso):** app "Machobol" con el portafolio comercial Machobol, sin publicar; número
+  de prueba +1 555 174 9030 con el número del encargado como destinatario permitido. Pendiente: App Secret y token
+  permanente (usuario del sistema) en el servidor, y webhook en `https://machobol.duckdns.org/api/webhooks/whatsapp`.
+- [x] **Plantillas (2026-11-26):** creadas en Meta con `npm run whatsapp:plantillas` y enviadas a revisión. Son de
+  categoría utilidad y en español:
+  - `machobol_novedad_pedido`: es el aviso al cliente. Se usa cuando el cliente no escribió en las últimas 24 h; si
+    escribió, el aviso sale como texto.
+  - `machobol_aviso_encargado`: se usa siempre para los avisos al encargado: madera insuficiente, stock bajo y
+    solicitud de reunión.
+  - Los mensajes que Meta no puede entregar quedan en el log de la API, con su código de error.
+  - 154 pruebas pasan.
 
 **Criterios de aceptación:**
 - Una pregunta como "¿dónde están?" recibe la dirección y el mapa, sin ningún cobro.
@@ -633,10 +661,10 @@ Detectado en esta máquina (Windows 10) el 2026-11-02:
 |---|---|---|
 | Node.js ≥ 20 | ✅ v24.18.0 (npm 11.16.0) | — |
 | PostgreSQL 16+ | ✅ PostgreSQL 16.15 (servicio `postgresql-x64-16`, puerto 5432) | Desde el 2026-11-18 solo aloja `machobol_test` |
-| Supabase | ✅ Proyecto en São Paulo (sa-east-1), PostgreSQL 17.11, plan gratuito | Base del sistema desde el 2026-11-18 (ver §4, Sprint 5) |
+| Supabase | ✅ Proyecto en Ohio (us-east-2), PostgreSQL 17.12, plan gratuito | Base del sistema desde el 2026-11-26 (antes São Paulo, desde el 2026-11-18; ver Sprint 6, parte B) |
 | Python 3.10 (Rasa) | ✅ Python 3.10.11 junto al 3.14; Rasa en `rasa_bot/.venv` | — |
-| Docker | ❌ No instalado | Opcional; el plan no lo requiere |
-| Túnel HTTPS (cloudflared) | ❌ No instalado | `winget install --id Cloudflare.cloudflared` cuando se configure Meta |
+| Docker | ✅ Docker Desktop (desde el Sprint 6) | Para probar el despliegue en local; en el servidor lo instala `deploy/preparar-servidor.sh` |
+| Túnel HTTPS (cloudflared) | ❌ No instalado | Ya no hace falta: el webhook de Meta usa `https://machobol.duckdns.org/api/webhooks/whatsapp` |
 | App de Meta + número de prueba de WhatsApp | — | Crear la app y cargar App Secret, token y Phone Number ID en `backend/.env` |
 
 ---

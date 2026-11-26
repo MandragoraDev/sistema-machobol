@@ -45,6 +45,18 @@ async function crearCliente(waId = '59171234567', nombre = 'Juan Pérez') {
   return cliente;
 }
 
+/**
+ * Registra un mensaje del cliente de hace `horas`: con menos de 24 h, su ventana de WhatsApp está abierta y los avisos
+ * del sistema le llegan como texto; si nunca escribió (o hace más), van en la plantilla aprobada.
+ */
+async function mensajeDelCliente(clienteId, horas = 0) {
+  await db.query(
+    `INSERT INTO mensajes_whatsapp (wa_message_id, cliente_id, direccion, contenido, creado_en)
+     VALUES ($1, $2, 'IN', '{"type":"text","text":{"body":"hola"}}', now() - make_interval(hours => $3))`,
+    [`wamid.prueba.${clienteId}.${Date.now()}.${Math.random()}`, clienteId, horas],
+  );
+}
+
 /** Fija el stock de la madera del seed (Cedro 1″), la única con precios de portón en el seed. */
 async function fijarStockCedro(m2) {
   await db.query("UPDATE inventario_madera SET stock_actual_m2 = $1 WHERE especie = 'Cedro'", [m2]);
@@ -80,6 +92,7 @@ module.exports = {
   crearUsuarioConToken,
   tokenAdmin,
   crearCliente,
+  mensajeDelCliente,
   fijarStockCedro,
   idCedro,
   crearMaderaConPrecios,
