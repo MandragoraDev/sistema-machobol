@@ -1,11 +1,38 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { api } from '../../api/client.js';
-import { Boton, Campo, ErrorApi, claseInput } from '../../components/ui.jsx';
+import { Boton, ErrorApi, claseInput } from '../../components/ui.jsx';
 import { aFechaHoraLocal, formatearBs } from '../../utils/formato.js';
 
+/** Un paso de la venta, con su número (o ✓ si ya está hecho). */
+function Paso({ numero, titulo, hecho, children }) {
+  return (
+    <li className="flex gap-3">
+      <span
+        className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+          hecho ? 'bg-accent text-white' : 'bg-primary/10 text-primary'
+        }`}
+        aria-hidden="true"
+      >
+        {hecho ? '✓' : numero}
+      </span>
+      <div className="min-w-0 flex-1 space-y-2">
+        <p className="text-sm font-medium text-stone-800">
+          {titulo}
+          {hecho && <span className="sr-only"> (hecho)</span>}
+        </p>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function Ayuda({ id, children }) {
+  return <p id={id} className="text-xs text-stone-500">{children}</p>;
+}
+
 /**
- * Acciones de la venta, antes de la producción: agendar la reunión con el cliente (Admin y Ventas), registrar el
- * precio acordado e iniciar la producción cuando el anticipo está cubierto (Admin).
+ * Acciones de la venta, antes de la producción, en el orden en que ocurren: agendar la reunión con el cliente
+ * (Admin y Ventas), registrar el precio acordado e iniciar la producción cuando el anticipo está cubierto (Admin).
  */
 export default function AccionesVenta({ pedido, rol, onHecho }) {
   const esAdmin = rol === 'ADMIN';
@@ -15,6 +42,7 @@ export default function AccionesVenta({ pedido, rol, onHecho }) {
   const [motivo, setMotivo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
+  const ids = { fecha: useId(), precio: useId(), motivo: useId(), ayudaFecha: useId(), ayudaPrecio: useId() };
 
   async function ejecutar(sufijo, method, body, mensaje) {
     setError(null);
@@ -31,64 +59,114 @@ export default function AccionesVenta({ pedido, rol, onHecho }) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ErrorApi error={error} />
 
-      <form
-        className="space-y-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ejecutar('reunion', 'PATCH', { fecha_reunion: new Date(fecha).toISOString() }, 'Reunión agendada: el cliente recibió la fecha por WhatsApp.');
-        }}
-      >
-        <Campo
-          etiqueta="Reunión con el cliente"
-          ayuda={pedido.reunion.preferencia ? `El cliente prefiere: «${pedido.reunion.preferencia}».` : 'El cliente recibe la fecha y la hora por WhatsApp.'}
-        >
-          <input type="datetime-local" required value={fecha} onChange={(e) => setFecha(e.target.value)} className={claseInput} />
-        </Campo>
-        <Boton type="submit" variante="secundario" disabled={enviando || !fecha} className="w-full">
-          {pedido.reunion.fecha ? 'Cambiar la fecha de la reunión' : 'Agendar reunión'}
-        </Boton>
-      </form>
-
-      {esAdmin && (
-        <form
-          className="space-y-2 border-t border-stone-200 pt-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            ejecutar('precio', 'PATCH', { total_final: Number(precio), motivo: motivo.trim() }, `Precio acordado: ${formatearBs(precio)} Bs.`);
-          }}
-        >
-          <Campo etiqueta="Precio final acordado (Bs)" ayuda={`Precio referencial de la cotización: ${formatearBs(pedido.total_exacto)} Bs.`}>
-            <input type="number" required min="0.01" step="0.01" value={precio} onChange={(e) => setPrecio(e.target.value)} className={claseInput} />
-          </Campo>
-          <Campo etiqueta="Motivo del cambio" ayuda="Queda en el historial, junto con el precio anterior.">
-            <input type="text" required minLength={5} maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} className={claseInput} />
-          </Campo>
-          <Boton type="submit" variante="secundario" disabled={enviando || motivo.trim().length < 5 || Number(precio) === Number(pedido.total_final)} className="w-full">
-            Guardar precio acordado
-          </Boton>
-        </form>
-      )}
-
-      {esAdmin && (
-        <div className="space-y-2 border-t border-stone-200 pt-4">
-          <p className="text-sm text-stone-700">
-            {pedido.cuenta.anticipo_cubierto
-              ? 'El anticipo está cubierto: al iniciar la producción se descuenta la madera y el pedido entra a la fase 1.'
-              : `La producción se inicia con el anticipo del ${pedido.cuenta.anticipo_pct} % registrado en Pagos.`}
-          </p>
-          <Boton
-            variante="exito"
-            disabled={enviando || !pedido.cuenta.anticipo_cubierto}
-            className="w-full"
-            onClick={() => ejecutar('iniciar-produccion', 'POST', undefined, 'Producción iniciada.')}
+      <ol className="space-y-5">
+        <Paso numero={1} titulo="Reunión con el cliente" hecho={Boolean(pedido.reunion.fecha)}>
+          <form
+            className="flex flex-col gap-2 @md:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              ejecutar('reunion', 'PATCH', { fecha_reunion: new Date(fecha).toISOString() }, 'Reunión agendada: el cliente recibió la fecha por WhatsApp.');
+            }}
           >
-            Iniciar producción
-          </Boton>
-        </div>
-      )}
+            <label htmlFor={ids.fecha} className="sr-only">Fecha y hora de la reunión</label>
+            <input
+              id={ids.fecha}
+              type="datetime-local"
+              required
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+              aria-describedby={ids.ayudaFecha}
+              className={`${claseInput} @md:flex-1`}
+            />
+            <Boton type="submit" variante="secundario" disabled={enviando || !fecha} className="shrink-0">
+              {pedido.reunion.fecha ? 'Cambiar fecha' : 'Agendar reunión'}
+            </Boton>
+          </form>
+          <Ayuda id={ids.ayudaFecha}>
+            {pedido.reunion.preferencia ? `El cliente prefiere: «${pedido.reunion.preferencia}». ` : ''}
+            Recibe la fecha y la hora por WhatsApp.
+          </Ayuda>
+        </Paso>
+
+        {esAdmin && (
+          <Paso numero={2} titulo="Precio final acordado" hecho={Boolean(pedido.precio_acordado)}>
+            <form
+              className="space-y-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                ejecutar('precio', 'PATCH', { total_final: Number(precio), motivo: motivo.trim() }, `Precio acordado: ${formatearBs(precio)} Bs.`);
+              }}
+            >
+              <div className="grid gap-2 @md:grid-cols-[11rem_minmax(0,1fr)]">
+                <div>
+                  <label htmlFor={ids.precio} className="mb-1 block text-xs font-medium text-stone-600">Precio (Bs)</label>
+                  <input
+                    id={ids.precio}
+                    type="number"
+                    required
+                    min="0.01"
+                    step="0.01"
+                    value={precio}
+                    onChange={(e) => setPrecio(e.target.value)}
+                    aria-describedby={ids.ayudaPrecio}
+                    className={`${claseInput} tabular-nums`}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={ids.motivo} className="mb-1 block text-xs font-medium text-stone-600">Motivo del cambio</label>
+                  <input
+                    id={ids.motivo}
+                    type="text"
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    placeholder="Ej.: descuento acordado en la reunión"
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                    className={claseInput}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
+                <Ayuda id={ids.ayudaPrecio}>
+                  Referencial de la cotización: {formatearBs(pedido.total_exacto)} Bs. El cambio queda en el historial.
+                </Ayuda>
+                <Boton
+                  type="submit"
+                  variante="secundario"
+                  disabled={enviando || motivo.trim().length < 5 || Number(precio) === Number(pedido.total_final)}
+                  className="shrink-0"
+                >
+                  Guardar precio
+                </Boton>
+              </div>
+            </form>
+          </Paso>
+        )}
+
+        {esAdmin && (
+          <Paso numero={3} titulo="Iniciar la producción" hecho={false}>
+            <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
+              <p className="text-sm text-stone-700">
+                {pedido.cuenta.anticipo_cubierto
+                  ? 'Anticipo cubierto: se descuenta la madera y el pedido entra a la fase 1.'
+                  : `Se habilita al registrar el anticipo del ${pedido.cuenta.anticipo_pct} % en Pagos.`}
+              </p>
+              <Boton
+                variante="exito"
+                disabled={enviando || !pedido.cuenta.anticipo_cubierto}
+                className="shrink-0"
+                onClick={() => ejecutar('iniciar-produccion', 'POST', undefined, 'Producción iniciada.')}
+              >
+                Iniciar producción
+              </Boton>
+            </div>
+          </Paso>
+        )}
+      </ol>
     </div>
   );
 }

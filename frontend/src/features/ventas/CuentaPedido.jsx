@@ -51,19 +51,17 @@ export default function CuentaPedido({ pedido, rol, onHecho }) {
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <dl className="grid grid-cols-3 gap-2 text-sm">
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-stone-500">Precio acordado</dt>
-            <dd className="font-medium text-stone-800">{formatearBs(cuenta.precio_acordado)} Bs</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-stone-500">Pagado</dt>
-            <dd className="font-medium text-accent">{formatearBs(cuenta.pagado)} Bs</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-wide text-stone-500">Saldo</dt>
-            <dd className="font-medium text-stone-800">{formatearBs(cuenta.saldo)} Bs</dd>
-          </div>
+        <dl className="grid grid-cols-1 gap-2 text-sm @xs:grid-cols-3">
+          {[
+            ['Precio acordado', cuenta.precio_acordado, 'text-stone-800'],
+            ['Pagado', cuenta.pagado, 'text-accent'],
+            ['Saldo', cuenta.saldo, 'text-stone-800'],
+          ].map(([etiqueta, monto, color]) => (
+            <div key={etiqueta} className="rounded-md bg-white px-3 py-2 ring-1 ring-stone-200">
+              <dt className="text-xs uppercase tracking-wide text-stone-500">{etiqueta}</dt>
+              <dd className={`font-semibold tabular-nums ${color}`}>{formatearBs(monto)} Bs</dd>
+            </div>
+          ))}
         </dl>
         <div className="h-2 overflow-hidden rounded-full bg-stone-200" role="progressbar" aria-valuenow={avance} aria-valuemin={0} aria-valuemax={100} aria-label="Porcentaje pagado">
           <div className="h-full bg-accent" style={{ width: `${avance}%` }} />
@@ -128,7 +126,7 @@ export default function CuentaPedido({ pedido, rol, onHecho }) {
 
       {esAdmin && !cerrado && saldo > 0 && (
         <form
-          className="space-y-3 rounded-md bg-surface/60 p-3"
+          className="space-y-3 rounded-md bg-white p-3 ring-1 ring-stone-200"
           onSubmit={(e) => {
             e.preventDefault();
             enviar('/pagos', {
@@ -140,32 +138,36 @@ export default function CuentaPedido({ pedido, rol, onHecho }) {
           }}
         >
           <p className="text-sm font-medium text-primary">Registrar un pago recibido</p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 @lg:grid-cols-3">
             <Campo etiqueta="Monto (Bs)">
-              <input type="number" required min="0.01" step="0.01" max={aMonto(saldo)} value={monto} onChange={(e) => setMonto(e.target.value)} className={claseInput} />
+              <input type="number" required min="0.01" step="0.01" max={aMonto(saldo)} value={monto} onChange={(e) => setMonto(e.target.value)} className={`${claseInput} tabular-nums`} />
             </Campo>
             <Campo etiqueta="Método">
               <select value={metodo} onChange={(e) => setMetodo(e.target.value)} className={claseInput}>
                 {METODOS.map((m) => <option key={m.valor} value={m.valor}>{m.texto}</option>)}
               </select>
             </Campo>
+            <div className="col-span-2 @lg:col-span-1">
+              <Campo etiqueta="Referencia (opcional)">
+                <input type="text" maxLength={80} placeholder="N.º de comprobante" value={referencia} onChange={(e) => setReferencia(e.target.value)} className={claseInput} />
+              </Campo>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2 text-xs">
-            {faltaAnticipo > 0 && (
-              <button type="button" onClick={() => setMonto(aMonto(faltaAnticipo))} className="rounded-full bg-white px-3 py-1 text-primary ring-1 ring-primary/30">
-                Lo que falta del anticipo: {formatearBs(aMonto(faltaAnticipo))}
+          <div className="flex flex-col gap-3 @md:flex-row @md:items-center @md:justify-between">
+            <div className="flex flex-wrap gap-2 text-xs">
+              {faltaAnticipo > 0 && (
+                <button type="button" onClick={() => setMonto(aMonto(faltaAnticipo))} className="rounded-full bg-surface px-3 py-1 text-primary ring-1 ring-primary/30 hover:bg-primary/10">
+                  Falta del anticipo: {formatearBs(aMonto(faltaAnticipo))}
+                </button>
+              )}
+              <button type="button" onClick={() => setMonto(aMonto(saldo))} className="rounded-full bg-surface px-3 py-1 text-primary ring-1 ring-primary/30 hover:bg-primary/10">
+                Todo el saldo: {formatearBs(aMonto(saldo))}
               </button>
-            )}
-            <button type="button" onClick={() => setMonto(aMonto(saldo))} className="rounded-full bg-white px-3 py-1 text-primary ring-1 ring-primary/30">
-              Todo el saldo: {formatearBs(aMonto(saldo))}
-            </button>
+            </div>
+            <Boton type="submit" variante="exito" disabled={enviando || !monto} className="shrink-0">
+              Registrar pago
+            </Boton>
           </div>
-          <Campo etiqueta="Referencia (opcional)" ayuda="N.º de cheque, de transacción o de comprobante.">
-            <input type="text" maxLength={80} value={referencia} onChange={(e) => setReferencia(e.target.value)} className={claseInput} />
-          </Campo>
-          <Boton type="submit" variante="exito" disabled={enviando || !monto} className="w-full">
-            Registrar pago
-          </Boton>
         </form>
       )}
     </div>

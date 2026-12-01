@@ -74,7 +74,10 @@ export default function AppLayout() {
       </header>
 
       <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
-        <Outlet />
+        {/* En pantallas muy anchas el contenido no se estira de borde a borde. */}
+        <div className="mx-auto w-full max-w-[110rem]">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

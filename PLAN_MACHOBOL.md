@@ -629,8 +629,8 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
   - Token **permanente** de un usuario del sistema (`machobol-servidor`), solo con los permisos de WhatsApp.
   - **Probado con WhatsApp real:** el saludo con botones y "¿dónde están ubicados?" con la dirección y el mapa.
     La respuesta tarda 2,5 s desde que llega el mensaje (6,9 s el primero, con el modelo recién cargado).
-- [ ] **Plantillas (2026-11-26):** creadas en Meta con `npm run whatsapp:plantillas`; siguen en revisión ("PENDING",
-  sin motivo de rechazo). Ambas en español:
+- [x] **Plantillas (aprobadas al 2026-12-01):** creadas en Meta con `npm run whatsapp:plantillas` el 2026-11-26.
+  Ambas en español:
   - `machobol_novedad_pedido` (utilidad): aviso al cliente que no escribió en las últimas 24 h. Si escribió, el aviso
     sale como texto.
   - `machobol_aviso_encargado`: Meta la pasó a la categoría marketing. Sirve para los avisos al encargado cuando no le
