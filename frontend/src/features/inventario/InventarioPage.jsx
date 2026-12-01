@@ -35,7 +35,7 @@ export default function InventarioPage() {
   }
 
   return (
-    <div className="max-w-7xl space-y-6">
+    <div className="space-y-6">
       <EncabezadoPagina
         titulo="Inventario de madera"
         descripcion="El stock se lleva en m². Las trocas se registran en pulgadas × pies y se convierten automáticamente."

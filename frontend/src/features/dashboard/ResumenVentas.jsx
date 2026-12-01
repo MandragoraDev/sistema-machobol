@@ -1,33 +1,35 @@
 import { Link } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
-import { Tarjeta } from '../../components/ui.jsx';
+import { Indicador, Tarjeta, claseEnlace } from '../../components/ui.jsx';
 import { formatearBs } from '../../utils/formato.js';
 
-function Indicador({ valor, texto, alerta = false }) {
-  return (
-    <div className={`rounded-md p-3 ${alerta ? 'bg-amber-50' : 'bg-surface/60'}`}>
-      <p className={`text-2xl font-semibold tabular-nums ${alerta ? 'text-amber-800' : 'text-primary'}`}>{valor}</p>
-      <p className="text-xs text-stone-600">{texto}</p>
-    </div>
-  );
-}
-
-/** Ventas para Admin y Ventas: reuniones por agendar, próximas, pedidos sin madera y lo cobrado en el mes. */
-export default function ResumenVentas() {
+/** Ventas para Admin y Ventas: reuniones por agendar, reuniones próximas y lo cobrado en el mes. */
+export default function ResumenVentas({ className = '' }) {
   const { datos } = useApi('/ventas/resumen');
-  if (!datos) return null;
 
   return (
-    <Tarjeta
-      titulo="Ventas"
-      acciones={<Link to="/ventas" className="text-sm text-primary underline-offset-2 hover:underline">Ver ventas</Link>}
-    >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Indicador valor={datos.reuniones_por_agendar} texto="Reuniones por agendar" alerta={datos.reuniones_por_agendar > 0} />
-        <Indicador valor={datos.reuniones_proximas} texto="Reuniones próximas" />
-        <Indicador valor={datos.sin_madera} texto="Esperan madera" alerta={datos.sin_madera > 0} />
-        <Indicador valor={`${formatearBs(datos.ventas_mes.total)} Bs`} texto={`Cobrado este mes (${datos.ventas_mes.pagos} pagos)`} />
-      </div>
+    <Tarjeta titulo="Ventas" acciones={<Link to="/ventas" className={claseEnlace}>Ver ventas</Link>} className={className}>
+      {!datos ? (
+        <p className="text-sm text-stone-500">Cargando…</p>
+      ) : (
+        <div className="@container">
+          <dl className="grid grid-cols-2 gap-3 @lg:grid-cols-3">
+            <Indicador
+              etiqueta="Reuniones por agendar"
+              valor={datos.reuniones_por_agendar}
+              detalle="Pedidas por WhatsApp"
+              tono={datos.reuniones_por_agendar > 0 ? 'alerta' : 'neutro'}
+            />
+            <Indicador etiqueta="Reuniones próximas" valor={datos.reuniones_proximas} detalle="Ya agendadas" />
+            <Indicador
+              etiqueta="Cobrado este mes"
+              valor={`${formatearBs(datos.ventas_mes.total)} Bs`}
+              detalle={datos.ventas_mes.pagos === 1 ? '1 pago' : `${datos.ventas_mes.pagos} pagos`}
+              className="col-span-2 @lg:col-span-1"
+            />
+          </dl>
+        </div>
+      )}
     </Tarjeta>
   );
 }

@@ -1,15 +1,7 @@
 import { Boton, ErrorApi, Tarjeta, claseControl } from '../../components/ui.jsx';
-import { formatearDeltaM2, formatearFechaHora, formatearM2, formatearNumero, nombreMadera } from '../../utils/formato.js';
+import { formatearDeltaM2, formatearFechaHora, formatearM2, nombreMadera } from '../../utils/formato.js';
 import InsigniaMovimiento from './InsigniaMovimiento.jsx';
-
-function detalle(m) {
-  if (m.tipo === 'INGRESO') {
-    const troca = `${m.piezas} × ${formatearNumero(m.ancho_pulg)}″ × ${formatearNumero(m.largo_pies)}′`;
-    return m.motivo ? `${troca} · ${m.motivo}` : troca;
-  }
-  if (m.tipo === 'SALIDA') return `Pedido #${m.pedido_id}`;
-  return m.motivo;
-}
+import { detalleMovimiento as detalle } from './movimientos.js';
 
 /** Kardex paginado. El estado de filtros y la carga viven en la página para poder recargar tras cada operación. */
 export default function TablaMovimientos({ resultado, maderas, filtros, onFiltros }) {

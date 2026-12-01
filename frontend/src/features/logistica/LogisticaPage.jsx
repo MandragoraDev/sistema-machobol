@@ -46,7 +46,7 @@ export default function LogisticaPage() {
 
       <ErrorApi error={tablero.error} />
 
-      <div className={`grid items-start gap-6 ${seleccionado ? 'xl:grid-cols-[minmax(0,1fr)_24rem]' : ''}`}>
+      <div className={`grid grid-cols-1 items-start gap-6 ${seleccionado ? 'xl:grid-cols-[minmax(0,1fr)_24rem]' : ''}`}>
         <div className="min-w-0">
           {!pedidos ? (
             !tablero.error && <p className="text-sm text-stone-500">Cargando…</p>

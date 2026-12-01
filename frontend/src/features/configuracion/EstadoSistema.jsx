@@ -11,13 +11,14 @@ const ESTILOS = {
 function Indicador({ etiqueta, estado }) {
   const { texto, clase } = ESTILOS[estado];
   return (
-    <div className="flex items-center justify-between py-3">
-      <span className="text-sm">{etiqueta}</span>
-      <span className={`rounded-full px-3 py-1 text-xs font-medium ${clase}`}>{texto}</span>
-    </div>
+    <li className="flex items-center justify-between gap-3 rounded-md bg-surface/70 px-4 py-3">
+      <span className="text-sm text-stone-800">{etiqueta}</span>
+      <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${clase}`}>{texto}</span>
+    </li>
   );
 }
 
+/** Estado del sistema (Admin): si la API y la base de datos responden. Se verifica al abrir Configuración. */
 export default function EstadoSistema() {
   const [estado, setEstado] = useState({ api: 'verificando', db: 'verificando', hora: null });
 
@@ -46,10 +47,10 @@ export default function EstadoSistema() {
         </Boton>
       }
     >
-      <div className="divide-y divide-stone-200">
+      <ul className="grid gap-3 md:grid-cols-2">
         <Indicador etiqueta="API REST (Node.js + Express)" estado={estado.api} />
         <Indicador etiqueta="Base de datos (PostgreSQL)" estado={estado.db} />
-      </div>
+      </ul>
       {estado.hora && (
         <p className="mt-3 text-xs text-stone-500">Última verificación: {estado.hora.toLocaleTimeString('es-BO')}</p>
       )}

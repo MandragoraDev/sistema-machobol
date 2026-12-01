@@ -8,6 +8,26 @@ export const claseControl =
 
 export const claseInput = `w-full ${claseControl}`;
 
+/** Enlace discreto en la cabecera de una tarjeta ("Ver ventas", "Ver todos"). */
+export const claseEnlace = 'text-sm text-primary underline-offset-2 hover:underline';
+
+const TONOS_INDICADOR = {
+  neutro: 'bg-surface/70 text-primary',
+  alerta: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
+  peligro: 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-200',
+};
+
+/** Una cifra de resumen: etiqueta arriba, valor grande y un detalle opcional. Va dentro de un <dl>. */
+export function Indicador({ etiqueta, valor, detalle, tono = 'neutro', className = '' }) {
+  return (
+    <div className={`rounded-md px-4 py-3 ${TONOS_INDICADOR[tono]} ${className}`}>
+      <dt className="text-xs font-medium text-stone-600">{etiqueta}</dt>
+      <dd className="mt-1 text-2xl font-semibold tabular-nums">{valor}</dd>
+      {detalle && <dd className="mt-0.5 text-xs text-stone-500">{detalle}</dd>}
+    </div>
+  );
+}
+
 export function Tarjeta({ titulo, acciones, children, className = '' }) {
   return (
     <section className={`rounded-lg border border-primary/15 bg-white p-5 shadow-sm ${className}`}>

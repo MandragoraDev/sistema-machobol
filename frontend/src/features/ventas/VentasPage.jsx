@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
 import { EncabezadoPagina, ErrorApi, claseControl } from '../../components/ui.jsx';
 import { formatearBs, formatearFechaHora } from '../../utils/formato.js';
@@ -78,8 +79,10 @@ function SinSeleccion() {
  * izquierda los pedidos (primero las reuniones por agendar) y a la derecha la ficha del elegido.
  */
 export default function VentasPage() {
+  // Desde el Dashboard se llega con ?pedido=MCH-…: la ficha de ese pedido ya abierta.
+  const [parametros] = useSearchParams();
   const [filtro, setFiltro] = useState('');
-  const [seleccionado, setSeleccionado] = useState(null);
+  const [seleccionado, setSeleccionado] = useState(() => parametros.get('pedido'));
   const lista = useApi('/ventas/pedidos', { estado: filtro || undefined });
   const pedidos = lista.datos;
 
@@ -105,7 +108,7 @@ export default function VentasPage() {
 
       <ErrorApi error={lista.error} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
         <section
           aria-label="Pedidos en etapa de venta"
           className="space-y-2 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:pr-1"

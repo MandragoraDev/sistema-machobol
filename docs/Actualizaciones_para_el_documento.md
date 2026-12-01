@@ -156,7 +156,9 @@ un número propio del negocio, un método de pago y la verificación del negocio
 - Historial: en desarrollo se usó PostgreSQL local; del 18 al 26/11 funcionó en Supabase São Paulo.
 
 **Estructura:**
-- 17 tablas, creadas con **9 migraciones versionadas**.
+- 16 tablas del sistema, creadas con **9 migraciones versionadas**. Supabase muestra 17 porque cuenta también
+  `pgmigrations`, la tabla de control donde la herramienta de migraciones anota cuáles ya se aplicaron (no es parte del
+  modelo de datos ni del diccionario).
 - Tablas nuevas:
   - `pagos`, que reemplaza a `pagos_qr`: monto, forma de pago, referencia, quién registró y anulación con motivo;
   - `configuracion_negocio`: dirección, mapa, horario, formas de pago, tiempo de fabricación, cobertura, porcentaje de
@@ -241,12 +243,12 @@ alcanza, porque Rasa solo usa unos 910 MB.
 
 | Pantalla | Rol | Qué hace |
 |---|---|---|
-| Dashboard | Todos | Reuniones por agendar, pedidos sin madera, ventas del mes |
-| Ventas | Admin, Ventas | Bandeja de reuniones, agendar, precio acordado, pagos, iniciar producción |
+| Dashboard | Todos (distinto por rol) | Ventas (reuniones por agendar y próximas, cobrado en el mes), pedidos en curso, agenda de reuniones, madera y últimos movimientos |
+| Ventas | Admin, Ventas | Bandeja de reuniones, agendar, precio acordado, pagos, iniciar producción (con motivo si falta el anticipo) |
 | Logística | Todos | Calendario de reuniones e instalaciones, tablero por fases, ficha del pedido (venta, pagos, etapa, historial) |
 | Inventario | Todos (lo que cada uno puede editar depende de su rol) | Madera y stock |
-| Usuarios | Admin | Gestión de usuarios |
-| Configuración | Admin | Datos del negocio que responde el asistente y número para avisos |
+| Usuarios | Admin | Gestión de usuarios y resumen de qué puede hacer cada rol |
+| Configuración | Admin | Datos del negocio que responde el asistente, anticipo, número para avisos y estado del sistema (API y base de datos) |
 
 ---
 
