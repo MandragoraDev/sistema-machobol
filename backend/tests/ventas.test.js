@@ -87,8 +87,28 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     const avisos = await avisosAlEncargado(() => ventasService.solicitarReunion(codigo, { wa_id: cliente.wa_id, preferencia: 'Jueves 18:00' }));
     expect(avisos).toEqual([
       // Los parámetros de una plantilla no admiten saltos de línea: el detalle llega en una sola línea.
-      ['📅 Nueva solicitud de reunión', `Pedido ${codigo} · Juan Pérez (+591 71234567) · total referencial 21.736,00 Bs. Prefiere: Jueves 18:00.`],
+      ['📅 Nueva solicitud de reunión', `Pedido ${codigo} · Juan Pérez (+591 71234567) · Portón Corredizo de 4,00 × 2,20 m en Cedro 1″ · `
+        + 'total referencial 21.736,00 Bs. Prefiere: Jueves 18:00.'],
     ]);
+  });
+
+  it('si el encargado le escribió al bot en las últimas 24 h, el aviso le llega como texto, sin plantilla', async () => {
+    const encargado = await crearCliente(ENCARGADO, 'Encargado');
+    await mensajeDelCliente(encargado.id);
+    const codigo = await nuevoPedido();
+    await conEncargado(ENCARGADO);
+    const espia = jest.spyOn(graph, 'enviar');
+    try {
+      await ventasService.solicitarReunion(codigo, { wa_id: cliente.wa_id, preferencia: 'Viernes' });
+      await esperarPendientes();
+      const [aviso] = espia.mock.calls.filter(([numero]) => numero === ENCARGADO).map(([, mensaje]) => mensaje);
+      expect(aviso.type).toBe('text');
+      expect(aviso.text.body).toMatch(new RegExp(`^\\*📅 Nueva solicitud de reunión\\*\\nPedido ${codigo} · Juan Pérez \\(\\+591 71234567\\)`));
+    } finally {
+      espia.mockRestore();
+      await conEncargado(null);
+      await db.query('DELETE FROM mensajes_whatsapp WHERE cliente_id = $1', [encargado.id]);
+    }
   });
 
   it('agendar la reunión (Admin o Ventas) la deja en el historial y el cliente recibe la fecha por WhatsApp', async () => {

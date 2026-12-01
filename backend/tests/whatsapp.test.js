@@ -7,6 +7,8 @@ const rasa = require('../src/modules/whatsapp/whatsapp.rasa');
 const { firmar } = require('../src/modules/whatsapp/whatsapp.firma');
 const { esperarPendientes } = require('../src/utils/segundoPlano');
 const pedidosService = require('../src/modules/pedidos/pedidos.service');
+const avisos = require('../src/modules/avisos/avisos.service');
+const graph = require('../src/modules/whatsapp/whatsapp.graph');
 const { db, describeConBD, reiniciarBD, crearCliente, fijarStockCedro, idCedro } = require('./helpers/bd');
 
 const WA_ID = '59171234567';
@@ -150,13 +152,29 @@ describeConBD('POST /api/webhooks/whatsapp: procesamiento', () => {
     expect(saliente.contenido.text.body).toMatch(/solo puedo leer mensajes de texto/);
   });
 
-  it('si Rasa no responde, avisa al cliente que lo atenderá un asesor', async () => {
+  it('si Rasa no responde, avisa al encargado (una sola vez) y le dice al cliente que un asesor lo contactará', async () => {
     rasa.conversar.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5005'));
-    await enviar(notificacion());
-    await esperarPendientes();
+    await db.query("UPDATE configuracion_negocio SET whatsapp_avisos = '59170000999'");
+    avisos.olvidarAvisos();
+    const espia = jest.spyOn(graph, 'enviar');
+    try {
+      await enviar(notificacion());
+      await enviar(notificacion({ id: 'wamid.PRUEBA2', mensaje: { type: 'text', text: { body: '¿hay alguien?' } } }));
+      await esperarPendientes();
 
-    const [saliente] = await mensajes('OUT');
-    expect(saliente.contenido.text.body).toMatch(/Un asesor de MACHOBOL le escribirá/);
+      const salientes = await mensajes('OUT');
+      expect(salientes.map((m) => m.contenido.text.body)).toEqual([
+        'Disculpe, en este momento no puedo responderle. Ya avisé a un asesor de MACHOBOL para que se comunique con usted.',
+        'Disculpe, en este momento no puedo responderle. Ya avisé a un asesor de MACHOBOL para que se comunique con usted.',
+      ]);
+      const alEncargado = espia.mock.calls.filter(([numero]) => numero === '59170000999').map(([, m]) => m.template.components[0].parameters.map((p) => p.text));
+      expect(alEncargado).toEqual([
+        ['⚠️ El asistente no pudo responder a un cliente', '+591 71234567 · escribió «hola» y el asistente no está disponible. Comuníquese con el cliente.'],
+      ]);
+    } finally {
+      espia.mockRestore();
+      await db.query('UPDATE configuracion_negocio SET whatsapp_avisos = NULL');
+    }
   });
 
   it('los avisos de estado (entregado, leído) se aceptan sin registrar nada', async () => {
@@ -205,7 +223,10 @@ describeConBD('POST /api/webhooks/whatsapp: procesamiento', () => {
       await esperarPendientes();
 
       const [saliente] = await mensajes('OUT');
-      expect(saliente.contenido).toEqual({ type: 'text', text: { body: 'No pude adjuntar el documento. Un asesor se lo enviará en breve.', preview_url: false } });
+      expect(saliente.contenido).toEqual({
+        type: 'text',
+        text: { body: 'No pude adjuntar el documento. Ya avisé a un asesor de MACHOBOL para que se lo haga llegar.', preview_url: false },
+      });
     });
   });
 

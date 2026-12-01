@@ -20,7 +20,7 @@ rules:
   - rule: Derivar a un asesor
     steps:
       - intent: hablar_con_asesor
-      - action: utter_derivar_asesor
+      - action: action_derivar_asesor
 
   - rule: Estado del pedido
     steps:
@@ -229,7 +229,7 @@ rules:
       - active_loop: formulario_cotizacion
     steps:
       - intent: hablar_con_asesor
-      - action: utter_derivar_asesor
+      - action: action_derivar_asesor
       - action: action_deactivate_loop
       - active_loop: null
       - action: action_reiniciar_cotizacion
@@ -332,7 +332,7 @@ rules:
       - active_loop: formulario_confirmar_pedido
     steps:
       - intent: hablar_con_asesor
-      - action: utter_derivar_asesor
+      - action: action_derivar_asesor
       - action: action_deactivate_loop
       - active_loop: null
       - action: action_reiniciar_cotizacion

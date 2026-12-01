@@ -169,6 +169,7 @@ actions:
   - action_reiniciar_cotizacion
   - action_informar_negocio
   - action_consultar_estado_pedido
+  - action_derivar_asesor
 
 # Trato de "usted". En WhatsApp, *texto* se muestra en negrita.
 # Los títulos de botón tienen como máximo 20 caracteres (límite de WhatsApp).
@@ -208,9 +209,6 @@ responses:
 
   utter_no_entendi_formulario:
     - text: "Disculpe, no le entendí."
-
-  utter_derivar_asesor:
-    - text: "Con gusto. Un asesor de MACHOBOL le escribirá por este mismo chat lo antes posible."
 
   utter_ask_tipo_porton:
     - text: "¿Qué tipo de portón necesita? El *corredizo* se desliza sobre un riel y el *batiente* se abre en una o dos hojas."
@@ -260,7 +258,7 @@ responses:
           payload: "/negar"
 
   utter_error_backend:
-    - text: "Tuve un problema técnico al consultar nuestro sistema. Un asesor le escribirá en breve por este chat."
+    - text: "Tuve un problema técnico al consultar nuestro sistema. Por favor, inténtelo de nuevo en unos minutos."
 
 session_config:
   # Tras 2 horas sin mensajes empieza una conversación nueva, sin datos de la anterior.

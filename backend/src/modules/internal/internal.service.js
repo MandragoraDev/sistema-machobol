@@ -77,4 +77,9 @@ function solicitarReunion(codigo, datos) {
   return ventasService.solicitarReunion(codigo, datos);
 }
 
-module.exports = { catalogo, cotizar, maderas, negocio, estadoPedidos, solicitarReunion };
+/** El cliente pide hablar con un asesor: el encargado recibe un aviso con sus datos. */
+function solicitarAsesor(datos) {
+  return ventasService.solicitarAsesor(datos);
+}
+
+module.exports = { catalogo, cotizar, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor };

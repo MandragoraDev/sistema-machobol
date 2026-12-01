@@ -621,17 +621,30 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
   - Memoria en uso: ~1,4 GB de 1,9 GB, con 19 MB de intercambio.
 - [ ] Contraseña nueva del Admin (desde el panel, Usuarios) y, opcional, de la base en Supabase (luego actualizar el
   `.env` del servidor y `backend/.env`). Borrar el proyecto de Supabase de São Paulo.
-- [ ] **App de Meta (2026-11-26, en curso):** app "Machobol" con el portafolio comercial Machobol, sin publicar; número
-  de prueba +1 555 174 9030 con el número del encargado como destinatario permitido. Pendiente: App Secret y token
-  permanente (usuario del sistema) en el servidor, y webhook en `https://machobol.duckdns.org/api/webhooks/whatsapp`.
-- [x] **Plantillas (2026-11-26):** creadas en Meta con `npm run whatsapp:plantillas` y enviadas a revisión. Son de
-  categoría utilidad y en español:
-  - `machobol_novedad_pedido`: es el aviso al cliente. Se usa cuando el cliente no escribió en las últimas 24 h; si
-    escribió, el aviso sale como texto.
-  - `machobol_aviso_encargado`: se usa siempre para los avisos al encargado: madera insuficiente, stock bajo y
-    solicitud de reunión.
+- [x] **App de Meta (2026-11-26):** app "Machobol" del portafolio comercial Machobol, **publicada**. Para publicarla,
+  Meta solo pidió la política de privacidad (`https://machobol.duckdns.org/privacidad.html`). Datos de la cuenta:
+  - Número de prueba: +1 555 174 9030, sin costo, hasta 5 destinatarios autorizados (por ahora, el del encargado).
+  - Webhook en `https://machobol.duckdns.org/api/webhooks/whatsapp`, suscrito a `messages`. La app quedó suscrita a la
+    cuenta de WhatsApp con `POST /{WABA}/subscribed_apps`; sin eso no llegaban los mensajes.
+  - Token **permanente** de un usuario del sistema (`machobol-servidor`), solo con los permisos de WhatsApp.
+  - **Probado con WhatsApp real:** el saludo con botones y "¿dónde están ubicados?" con la dirección y el mapa.
+    La respuesta tarda 2,5 s desde que llega el mensaje (6,9 s el primero, con el modelo recién cargado).
+- [ ] **Plantillas (2026-11-26):** creadas en Meta con `npm run whatsapp:plantillas`; siguen en revisión ("PENDING",
+  sin motivo de rechazo). Ambas en español:
+  - `machobol_novedad_pedido` (utilidad): aviso al cliente que no escribió en las últimas 24 h. Si escribió, el aviso
+    sale como texto.
+  - `machobol_aviso_encargado`: Meta la pasó a la categoría marketing. Sirve para los avisos al encargado cuando no le
+    escribió al bot en las últimas 24 h; si le escribió, salen como texto, sin plantilla.
   - Los mensajes que Meta no puede entregar quedan en el log de la API, con su código de error.
-  - 154 pruebas pasan.
+- [x] **Avisos al encargado completos (2026-11-26):**
+  - El de reunión solicitada ahora incluye qué se cotizó: portón, medidas, madera, accesorios y si es fuera de la
+    ciudad.
+  - **"Hablar con asesor"** ya no promete "le escribirá por este chat", porque ese número no lo atiende una persona.
+    Ahora avisa al encargado con el nombre, el número, la consulta (lo último que el cliente escribió) y su último
+    pedido. Al cliente le dice que un asesor lo contactará a su número, con el horario y la dirección de la tienda.
+  - Si el asistente o un adjunto fallan, el encargado también recibe un aviso.
+  - El mismo aviso no se repite antes de 30 min.
+  - 158 pruebas del backend y 39 del bot pasan.
 
 **Criterios de aceptación:**
 - Una pregunta como "¿dónde están?" recibe la dirección y el mapa, sin ningún cobro.

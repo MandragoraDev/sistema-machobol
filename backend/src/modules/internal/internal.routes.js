@@ -13,5 +13,6 @@ router.post('/cotizaciones', controller.cotizar);
 router.get('/negocio', controller.negocio);
 router.get('/pedidos/estado', controller.estadoPedidos);
 router.post('/pedidos/:codigo/reunion', controller.solicitarReunion);
+router.post('/asesor', controller.solicitarAsesor);
 
 module.exports = router;

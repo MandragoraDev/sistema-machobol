@@ -85,6 +85,12 @@ async def solicitar_reunion(codigo: str, wa_id: str, preferencia: Optional[str])
     return await _solicitar("POST", f"/internal/pedidos/{codigo}/reunion", cuerpo)
 
 
+async def solicitar_asesor(wa_id: str, motivo: Optional[str]) -> Dict[str, Any]:
+    """El cliente pide hablar con un asesor: el backend avisa al encargado con sus datos, su consulta y su último pedido."""
+    cuerpo = {"wa_id": wa_id, **({"motivo": motivo} if motivo else {})}
+    return await _solicitar("POST", "/internal/asesor", cuerpo)
+
+
 async def estado_pedidos(wa_id: str, codigo: Optional[str] = None) -> List[Dict[str, Any]]:
     """Pedidos recientes del cliente (o uno, por su código) con su estado, fase y saldo."""
     consulta = {"wa_id": wa_id, **({"codigo": codigo} if codigo else {})}

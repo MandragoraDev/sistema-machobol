@@ -1,6 +1,9 @@
 const request = require('supertest');
 const app = require('../src/app');
 const env = require('../src/config/env');
+const avisos = require('../src/modules/avisos/avisos.service');
+const graph = require('../src/modules/whatsapp/whatsapp.graph');
+const { esperarPendientes } = require('../src/utils/segundoPlano');
 const { db, describeConBD, reiniciarBD, tokenAdmin, crearCliente, fijarStockCedro, idCedro, crearMaderaConPrecios } = require('./helpers/bd');
 
 afterAll(() => db.pool.end());
@@ -146,5 +149,30 @@ describeConBD('API interna para Rasa', () => {
     })]);
     const ajeno = await interna('get', `/pedidos/estado?wa_id=59179999999&codigo=${pedido.codigo}`);
     expect(ajeno.body.pedidos).toEqual([]);
+  });
+
+  it('POST /asesor avisa al encargado con los datos del cliente, su consulta y su último pedido (sin repetir el aviso)', async () => {
+    await db.query("UPDATE configuracion_negocio SET whatsapp_avisos = '59170000999'");
+    avisos.olvidarAvisos();
+    const espia = jest.spyOn(graph, 'enviar');
+    try {
+      const pedir = (cuerpo) => interna('post', '/asesor').send(cuerpo);
+      expect((await pedir({ wa_id: SOLICITUD.wa_id, motivo: 'me gustaría cotizar un parque' })).body).toEqual({ avisado: true });
+      expect((await pedir({ wa_id: SOLICITUD.wa_id, motivo: 'me gustaría cotizar un parque' })).body).toEqual({ avisado: false });
+      expect((await pedir({ wa_id: '59170000123' })).status).toBe(404);
+      expect((await pedir({ wa_id: 'abc' })).status).toBe(400);
+      await esperarPendientes();
+
+      const avisosEnviados = espia.mock.calls.filter(([numero]) => numero === '59170000999');
+      expect(avisosEnviados).toHaveLength(1);
+      const [titulo, detalle] = avisosEnviados[0][1].template.components[0].parameters.map((p) => p.text);
+      expect(titulo).toBe('🙋 Un cliente pide hablar con un asesor');
+      expect(detalle).toMatch(
+        /^Juan Pérez \(\+591 71234567\) · Consulta: «me gustaría cotizar un parque» · Último pedido MCH-\d{4}-\d{4} \([^)]+\): Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor/,
+      );
+    } finally {
+      espia.mockRestore();
+      await db.query('UPDATE configuracion_negocio SET whatsapp_avisos = NULL');
+    }
   });
 });

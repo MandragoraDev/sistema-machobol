@@ -18,6 +18,6 @@ stories:
       - intent: saludar
       - action: utter_saludo
       - intent: hablar_con_asesor
-      - action: utter_derivar_asesor
+      - action: action_derivar_asesor
       - intent: despedir
       - action: utter_despedida

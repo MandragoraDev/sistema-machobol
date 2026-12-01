@@ -13,7 +13,7 @@ from rasa_sdk.types import DomainDict
 from . import backend
 from .formato import formatear_bs, formatear_fecha, formatear_m2, formatear_metros
 from .maderas import buscar_madera
-from .negocio import describir_pedidos, responder
+from .negocio import consulta_previa, describir_pedidos, mensaje_asesor, responder
 from .medidas import (
     MEDIDA_MAXIMA,
     MEDIDA_MINIMA,
@@ -630,6 +630,28 @@ class ActionConsultarEstadoPedido(Action):
             dispatcher.utter_message(text=f"No encuentro el pedido {codigo.upper()} a su nombre. Revise el código, por favor.")
             return []
         dispatcher.utter_message(text=describir_pedidos(pedidos))
+        return []
+
+
+class ActionDerivarAsesor(Action):
+    """"Hablar con asesor" (o "Tengo dudas"): el backend avisa al encargado por WhatsApp con el nombre, el número, la
+    consulta y el último pedido del cliente; el asesor lo contacta desde su propio teléfono."""
+
+    def name(self) -> Text:
+        return "action_derivar_asesor"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        try:
+            await backend.solicitar_asesor(tracker.sender_id, consulta_previa(tracker.events))
+            avisado = True
+        except backend.ErrorBackend:
+            logger.exception("No se pudo avisar al encargado que %s pide un asesor", tracker.sender_id)
+            avisado = False
+        try:
+            negocio = await backend.obtener_negocio()
+        except backend.ErrorBackend:
+            negocio = None
+        dispatcher.utter_message(text=mensaje_asesor(negocio, avisado))
         return []
 
 

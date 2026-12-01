@@ -5,7 +5,7 @@ aquí no hay direcciones, horarios ni porcentajes fijos. Funciones puras, sin Ra
 """
 import re
 from decimal import Decimal
-from typing import Any, Dict, List, Text
+from typing import Any, Dict, List, Optional, Text
 
 from .formato import formatear_bs, formatear_fecha_hora
 from .medidas import normalizar_texto
@@ -59,6 +59,44 @@ def responder(texto: Text, negocio: Dict[Text, Any]) -> Text:
     """Responde los temas que menciona el mensaje; si no se reconoce ninguno, un resumen de lo principal."""
     temas = temas_de(texto) or ["ubicacion", "horario", "pagos"]
     return "\n\n".join(respuesta_tema(tema, negocio) for tema in temas)
+
+
+# Mensajes que no dicen qué buscaba el cliente: se saltan al buscar su consulta para el aviso al encargado.
+_SIN_CONTEXTO = {"hablar_con_asesor", "saludar", "despedir", "confirmar", "negar"}
+_MENSAJES_REVISADOS = 6
+_MAX_CONSULTA = 200
+
+
+def consulta_previa(eventos: List[Dict[Text, Any]]) -> Optional[Text]:
+    """Lo último que el cliente escribió con sus palabras sobre lo que busca ("quiero cotizar un parque"), para que el
+    asesor sepa de qué se trata. Ignora botones ("/hablar_con_asesor"), saludos y respuestas de sí o no; solo mira sus
+    últimos mensajes, para no traer una consulta de otra conversación."""
+    revisados = 0
+    for evento in reversed(eventos):
+        if evento.get("event") != "user":
+            continue
+        revisados += 1
+        if revisados > _MENSAJES_REVISADOS:
+            break
+        texto = (evento.get("text") or "").strip()
+        intent = ((evento.get("parse_data") or {}).get("intent") or {}).get("name")
+        if not texto or texto.startswith("/") or intent in _SIN_CONTEXTO:
+            continue
+        return texto if len(texto) <= _MAX_CONSULTA else texto[: _MAX_CONSULTA - 1] + "…"
+    return None
+
+
+def mensaje_asesor(negocio: Optional[Dict[Text, Any]], avisado: bool) -> Text:
+    """Respuesta a "Hablar con asesor". El asesor contacta al cliente desde su propio teléfono: este número lo atiende
+    el asistente, así que nunca se promete una respuesta "por este chat". Sin líneas en blanco: es un solo mensaje."""
+    if avisado:
+        texto = "Con gusto. Ya le avisé a un asesor de MACHOBOL: se comunicará con usted a este número lo antes posible"
+        texto += f", en nuestro horario de atención ({_en_minuscula(negocio['horarios'])})." if negocio else "."
+    else:
+        texto = "Disculpe, en este momento no pude avisar a un asesor. Por favor, inténtelo de nuevo en unos minutos."
+    if negocio:
+        texto += f"\nSi prefiere, también puede visitarnos en {negocio['direccion']}, {negocio['ciudad']}."
+    return texto
 
 
 def _fecha_dia(iso_dia: Text) -> Text:

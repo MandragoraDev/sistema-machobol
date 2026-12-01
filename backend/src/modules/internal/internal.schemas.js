@@ -12,4 +12,7 @@ const reunion = z.object({ wa_id: waId, preferencia: z.string().trim().max(300).
 
 const consultaEstado = z.object({ wa_id: waId, codigo: codigo.optional() });
 
-module.exports = { cotizacion, consultaMaderas, reunion, consultaEstado, codigo };
+// El cliente pide hablar con un asesor; `motivo` es lo que consultaba (p. ej. su último mensaje o el modelo que le interesa).
+const asesor = z.object({ wa_id: waId, motivo: z.string().trim().max(300).optional() });
+
+module.exports = { cotizacion, consultaMaderas, reunion, consultaEstado, asesor, codigo };

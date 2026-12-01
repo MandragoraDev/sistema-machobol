@@ -1,5 +1,7 @@
 const logger = require('../../config/logger');
 const { enSegundoPlano } = require('../../utils/segundoPlano');
+const { formatearTelefono } = require('../../utils/formato');
+const avisos = require('../avisos/avisos.service');
 const whatsappRepository = require('./whatsapp.repository');
 const rasa = require('./whatsapp.rasa');
 const { enviarYRegistrar } = require('./whatsapp.envio');
@@ -7,8 +9,13 @@ const { prepararAdjunto } = require('./whatsapp.adjuntos');
 const { extraerMensajes, extraerFallos, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto } = require('./whatsapp.mensajes');
 
 const SOLO_TEXTO = 'Por ahora solo puedo leer mensajes de texto. ¿Me lo escribe, por favor?';
-const SIN_ASISTENTE = 'Disculpe, en este momento no puedo responderle. Un asesor de MACHOBOL le escribirá en breve.';
-const SIN_ADJUNTO = 'No pude adjuntar el documento. Un asesor se lo enviará en breve.';
+// Si el asistente falla, el encargado recibe un aviso (uno cada 30 min por cliente) para atender al cliente él mismo.
+const SIN_ASISTENTE = 'Disculpe, en este momento no puedo responderle. Ya avisé a un asesor de MACHOBOL para que se comunique con usted.';
+const SIN_ADJUNTO = 'No pude adjuntar el documento. Ya avisé a un asesor de MACHOBOL para que se lo haga llegar.';
+
+function avisarSinRespuesta(waId, detalle) {
+  avisos.avisarEncargado('SIN_RESPUESTA', `${formatearTelefono(waId)} · ${detalle}. Comuníquese con el cliente.`, { clave: waId });
+}
 
 /**
  * Registra los mensajes de una notificación de Meta y agenda su respuesta en segundo plano.
@@ -40,6 +47,7 @@ async function responder(waId, clienteId, mensaje) {
       respuestas = aMensajesWhatsApp(await rasa.conversar(waId, texto));
     } catch (err) {
       logger.error({ err, waId }, 'Rasa no respondió');
+      avisarSinRespuesta(waId, `escribió «${texto}» y el asistente no está disponible`);
       respuestas = [mensajeDeTexto(SIN_ASISTENTE)];
     }
   }
@@ -53,6 +61,7 @@ async function responder(waId, clienteId, mensaje) {
       preparado = await prepararAdjunto(waId, respuesta.adjunto);
     } catch (err) {
       logger.error({ err, waId, adjunto: respuesta.adjunto }, 'No se pudo preparar el adjunto');
+      avisarSinRespuesta(waId, `no se le pudo enviar la ${respuesta.adjunto.tipo} del pedido ${respuesta.adjunto.pedido}`);
       await enviarYRegistrar(waId, clienteId, mensajeDeTexto(SIN_ADJUNTO));
       continue;
     }

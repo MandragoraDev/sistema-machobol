@@ -27,4 +27,8 @@ async function solicitarReunion(req, res) {
   res.json(await internalService.solicitarReunion(codigo, validar(esquemas.reunion, req.body)));
 }
 
-module.exports = { catalogo, cotizar, maderas, negocio, estadoPedidos, solicitarReunion };
+async function solicitarAsesor(req, res) {
+  res.json(await internalService.solicitarAsesor(validar(esquemas.asesor, req.body)));
+}
+
+module.exports = { catalogo, cotizar, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor };

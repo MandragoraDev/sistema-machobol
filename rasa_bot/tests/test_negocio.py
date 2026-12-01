@@ -4,7 +4,7 @@ Ejecutar desde rasa_bot/:  .venv\\Scripts\\python -m unittest discover -s tests 
 """
 import unittest
 
-from actions.negocio import describir_pedido, describir_pedidos, responder, temas_de
+from actions.negocio import consulta_previa, describir_pedido, describir_pedidos, mensaje_asesor, responder, temas_de
 
 # Como lo devuelve GET /api/internal/negocio.
 NEGOCIO = {
@@ -78,6 +78,51 @@ class EstadoPedido(unittest.TestCase):
 
     def test_sin_pedidos(self):
         self.assertEqual(describir_pedidos([]), "No encuentro pedidos a su nombre. Si quiere, le cotizo un portón ahora mismo.")
+
+
+def _usuario(texto, intent):
+    return {"event": "user", "text": texto, "parse_data": {"intent": {"name": intent}}}
+
+
+class Asesor(unittest.TestCase):
+    def test_la_consulta_es_lo_ultimo_que_escribio_sobre_lo_que_busca(self):
+        eventos = [
+            _usuario("hola", "saludar"),
+            {"event": "bot", "text": "¡Hola! …"},
+            _usuario("me gustaria cotizar un parque", "cotizar_porton"),
+            {"event": "bot", "text": "¿Qué tipo de portón necesita?"},
+            _usuario("/hablar_con_asesor", "hablar_con_asesor"),
+        ]
+        self.assertEqual(consulta_previa(eventos), "me gustaria cotizar un parque")
+
+    def test_si_pide_un_asesor_con_sus_palabras_se_busca_la_consulta_anterior(self):
+        eventos = [_usuario("cuanto cuesta un porton de 4 metros", "cotizar_porton"), _usuario("quiero hablar con una persona", "hablar_con_asesor")]
+        self.assertEqual(consulta_previa(eventos), "cuanto cuesta un porton de 4 metros")
+
+    def test_sin_consulta_reciente(self):
+        self.assertIsNone(consulta_previa([_usuario("hola", "saludar"), _usuario("/hablar_con_asesor", "hablar_con_asesor")]))
+        viejos = [_usuario("quiero un porton", "cotizar_porton")] + [_usuario("si", "confirmar")] * 6
+        self.assertIsNone(consulta_previa(viejos))
+
+    def test_la_consulta_larga_se_recorta(self):
+        consulta = consulta_previa([_usuario("a" * 500, "cotizar_porton")])
+        self.assertEqual(len(consulta), 200)
+        self.assertTrue(consulta.endswith("…"))
+
+    def test_mensaje_al_cliente_no_promete_respuesta_por_este_chat(self):
+        texto = mensaje_asesor(NEGOCIO, avisado=True)
+        self.assertEqual(
+            texto,
+            "Con gusto. Ya le avisé a un asesor de MACHOBOL: se comunicará con usted a este número lo antes posible, "
+            "en nuestro horario de atención (de 7:30 a 21:00).\nSi prefiere, también puede visitarnos en "
+            "4to anillo y calle Las Anguilas, a una cuadra de la radial 19, Santa Cruz de la Sierra.",
+        )
+        self.assertNotIn("este chat", texto)
+        self.assertNotIn("\n\n", texto)
+
+    def test_si_no_pudo_avisar_lo_dice(self):
+        self.assertTrue(mensaje_asesor(None, avisado=False).startswith("Disculpe, en este momento no pude avisar a un asesor."))
+        self.assertEqual(mensaje_asesor(None, avisado=True), "Con gusto. Ya le avisé a un asesor de MACHOBOL: se comunicará con usted a este número lo antes posible.")
 
 
 if __name__ == "__main__":

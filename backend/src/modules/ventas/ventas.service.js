@@ -5,10 +5,12 @@ const AppError = require('../../utils/AppError');
 const { formatearDecimal, formatearFechaHora, formatearM2, formatearTelefono, nombreMadera } = require('../../utils/formato');
 const { aEntero } = require('../cotizador/cotizador.calculo');
 const avisos = require('../avisos/avisos.service');
+const clientesRepository = require('../clientes/clientes.repository');
 const configuracionService = require('../configuracion/configuracion.service');
 const inventarioService = require('../inventario/inventario.service');
 const pagosRepository = require('../pagos/pagos.repository');
 const pagosService = require('../pagos/pagos.service');
+const { describirPedido } = require('../pedidos/pedidos.descripcion');
 const pedidosRepository = require('../pedidos/pedidos.repository');
 const whatsappEnvio = require('../whatsapp/whatsapp.envio');
 const ventasRepository = require('./ventas.repository');
@@ -72,13 +74,37 @@ async function solicitarReunion(codigo, { wa_id, preferencia = null }) {
 
   const { pedido, nueva } = efecto;
   if (nueva) {
+    const detalle = await pedidosRepository.obtenerPorCodigo(pedido.codigo);
     avisos.avisarEncargado(
       'REUNION_SOLICITADA',
       `Pedido ${pedido.codigo} · ${pedido.cliente_nombre ?? 'Cliente'} (${formatearTelefono(pedido.wa_id)}) · `
-        + `total referencial ${formatearDecimal(pedido.total_final)} Bs.\nPrefiere: ${preferencia || 'sin indicar'}.`,
+        + `${describirPedido(detalle)} · total referencial ${formatearDecimal(pedido.total_final)} Bs. `
+        + `Prefiere: ${preferencia || 'sin indicar'}.`,
     );
   }
   return { codigo: pedido.codigo, estado: 'REUNION_SOLICITADA', nueva };
+}
+
+/**
+ * El cliente pidió hablar con un asesor desde el bot (botón "Hablar con asesor", "Tengo dudas" o un modelo que le
+ * interesa). El encargado recibe un aviso con su nombre, su número, lo que consultaba y su último pedido, para
+ * llamarle o escribirle desde su propio WhatsApp. El mismo pedido repetido en 30 min no genera otro aviso.
+ */
+async function solicitarAsesor({ wa_id, motivo = null }) {
+  const cliente = await clientesRepository.buscarPorWaId(wa_id);
+  if (!cliente) {
+    throw new AppError(404, 'El cliente no existe.');
+  }
+  const partes = [`${cliente.nombre ?? 'Cliente'} (${formatearTelefono(wa_id)})`];
+  if (motivo) partes.push(`Consulta: «${motivo}»`);
+  const [ultimo] = await pedidosRepository.resumenDelCliente(wa_id);
+  if (ultimo) {
+    const detalle = await pedidosRepository.obtenerPorCodigo(ultimo.codigo);
+    partes.push(`Último pedido ${ultimo.codigo} (${ultimo.estado_nombre}): ${describirPedido(detalle)}, `
+      + `${formatearDecimal(ultimo.total_final)} Bs`);
+  }
+  const avisado = avisos.avisarEncargado('ASESOR_SOLICITADO', `${partes.join(' · ')}.`, { clave: `${wa_id}:${motivo ?? ''}` });
+  return { avisado };
 }
 
 /** El asesor fija (o cambia) la fecha y hora de la reunión. El cliente recibe la confirmación por WhatsApp. */
@@ -188,8 +214,8 @@ async function iniciarProduccion(codigo, usuario) {
   const { tiempo_fabricacion: tiempo } = await configuracionService.obtener();
   whatsappEnvio.notificar(pedido.wa_id, pedido.cliente_id,
     `¡Recibimos su anticipo! Su pedido *${pedido.codigo}* ya está en producción (etapa 1 de 11: ${fase.nombre}). `
-    + `Tiempo estimado de fabricación: ${tiempo.charAt(0).toLowerCase()}${tiempo.slice(1)}. Le iremos informando el avance por este chat.`, pedido.codigo);
+    + `Tiempo estimado de fabricación: ${tiempo.charAt(0).toLowerCase()}${tiempo.slice(1)}. Le avisaremos por este chat cuando salga hacia la instalación.`, pedido.codigo);
   return { resultado, mensaje: 'Producción iniciada: el pedido entró a la fase 1.' };
 }
 
-module.exports = { listar, resumen, solicitarReunion, agendarReunion, acordarPrecio, iniciarProduccion };
+module.exports = { listar, resumen, solicitarReunion, solicitarAsesor, agendarReunion, acordarPrecio, iniciarProduccion };
