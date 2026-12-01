@@ -25,7 +25,7 @@ export default function ResumenVentas() {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Indicador valor={datos.reuniones_por_agendar} texto="Reuniones por agendar" alerta={datos.reuniones_por_agendar > 0} />
         <Indicador valor={datos.reuniones_proximas} texto="Reuniones próximas" />
-        <Indicador valor={datos.sin_madera} texto="Con anticipo, sin madera" alerta={datos.sin_madera > 0} />
+        <Indicador valor={datos.sin_madera} texto="Esperan madera" alerta={datos.sin_madera > 0} />
         <Indicador valor={`${formatearBs(datos.ventas_mes.total)} Bs`} texto={`Cobrado este mes (${datos.ventas_mes.pagos} pagos)`} />
       </div>
     </Tarjeta>

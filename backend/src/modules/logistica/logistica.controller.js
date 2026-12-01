@@ -29,7 +29,7 @@ async function programarInstalacion(req, res) {
   res.json(await logisticaService.programarInstalacion(codigo(req), fecha_instalacion));
 }
 
-/** Pedido en revisión de stock (anticipo cubierto, faltaba madera): se reintenta tras reponerla. */
+/** Pedido en revisión de stock (producción aprobada, faltaba madera): se reintenta tras reponerla. */
 async function reintentarProduccion(req, res) {
   await ventasService.iniciarProduccion(codigo(req), req.usuario);
   res.json(await logisticaService.detalle(codigo(req)));

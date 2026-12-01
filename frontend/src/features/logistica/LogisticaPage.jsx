@@ -11,7 +11,7 @@ const VISTAS = [
   { valor: 'calendario', texto: 'Calendario' },
 ];
 
-/** Calendario logístico y trazabilidad (R-13): pedidos con anticipo, su etapa y su historial; y las reuniones agendadas. */
+/** Calendario logístico y trazabilidad (R-13): pedidos en producción, su etapa y su historial; y las reuniones agendadas. */
 export default function LogisticaPage() {
   const [vista, setVista] = useState('tablero');
   const [seleccionado, setSeleccionado] = useState(null);
@@ -25,7 +25,7 @@ export default function LogisticaPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Logística y trazabilidad"
-        descripcion="Pedidos con el anticipo cubierto: avanzan por las 11 fases del taller, salen en ruta a instalación y quedan entregados. Cada cambio queda registrado con fecha y hora."
+        descripcion="Pedidos en producción: avanzan por las 11 fases del taller, salen en ruta a instalación y quedan entregados. Cada cambio queda registrado con fecha y hora."
         acciones={
           <div className="flex rounded-md border border-stone-300 bg-white p-0.5" role="tablist" aria-label="Vista">
             {VISTAS.map((v) => (
@@ -52,7 +52,7 @@ export default function LogisticaPage() {
             !tablero.error && <p className="text-sm text-stone-500">Cargando…</p>
           ) : pedidos.length === 0 ? (
             <p className="rounded-lg border border-dashed border-stone-300 bg-white p-6 text-center text-sm text-stone-600">
-              Todavía no hay pedidos en producción. Aparecen aquí cuando el Admin inicia la producción, con el anticipo cubierto.
+              Todavía no hay pedidos en producción. Aparecen aquí cuando el Admin inicia la producción desde Ventas.
             </p>
           ) : vista === 'tablero' ? (
             <TableroLogistico pedidos={pedidos} seleccionado={seleccionado} onSeleccionar={setSeleccionado} />

@@ -28,7 +28,7 @@ Cada caso tiene pasos y un resultado esperado; quien prueba marca **✔** o **�
 | UAT-08 | Asistente | Cliente | Continuar: elegir madera, accesorios y entrega | Cotización con **total referencial** de la madera elegida; llega la proforma PDF; nunca aparece un QR | | |
 | UAT-09 | Asistente | Cliente | Responder "sí" a agendar la reunión y dar un horario | "Registramos su solicitud de reunión…"; el pedido aparece en **Ventas** como reunión solicitada | | |
 | UAT-10 | Ventas | Ventas / Admin | Agendar la reunión en la ficha; luego, como Admin, registrar el precio acordado | El cliente recibe la fecha; el cambio de precio queda en el historial con el anterior | | |
-| UAT-11 | Pagos | Admin | Pulsar **Iniciar producción** con menos del 50 % pagado; registrar el anticipo y repetir | Sin anticipo no se puede; con él, pasa a **En producción, fase 1** y el stock baja una sola vez | | |
+| UAT-11 | Pagos | Admin | Con menos del 50 % pagado, intentar **Iniciar producción** sin motivo; luego escribir un motivo (o registrar el anticipo) y repetir | Sin anticipo ni motivo no se puede; con cualquiera de los dos pasa a **En producción, fase 1**, el motivo queda en el historial y el stock baja una sola vez | | |
 | UAT-21 | Asistente | Cliente | Preguntar "¿dónde están?" y "¿aceptan cheque?" | Dirección con el mapa, y formas de pago con el anticipo; sin ningún cobro | | |
 | UAT-22 | Asistente | Cliente | Preguntar "¿cómo va mi pedido?" | Estado, etapa y saldo reales de sus pedidos (nunca los de otro cliente) | | |
 | UAT-23 | Pagos | Admin | Avanzar a **Entregado** un pedido con saldo; registrar el saldo y repetir | Con saldo no se cierra; con todo pagado queda entregado | | |

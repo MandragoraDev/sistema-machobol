@@ -33,7 +33,8 @@ router.patch('/pedidos/:codigo/precio', authorize('ADMIN'), async (req, res) => 
 });
 
 router.post('/pedidos/:codigo/iniciar-produccion', authorize('ADMIN'), async (req, res) => {
-  const { resultado, mensaje } = await ventasService.iniciarProduccion(codigo(req), req.usuario);
+  const opciones = validar(esquemas.inicioProduccion, req.body ?? {});
+  const { resultado, mensaje } = await ventasService.iniciarProduccion(codigo(req), req.usuario, opciones);
   res.json({ resultado, mensaje, pedido: await logisticaService.detalle(codigo(req)) });
 });
 

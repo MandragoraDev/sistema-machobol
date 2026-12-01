@@ -155,6 +155,7 @@ En el panel, **Ventas** lista las cotizaciones y las reuniones por agendar. En l
    (QR del negocio, efectivo, transferencia o cheque). Un pago no se borra: se anula con un motivo.
 3. Con el **anticipo del 50 %** cubierto, el Admin pulsa **Iniciar producción**: la madera se descuenta en una
    transacción ACID (`SELECT … FOR UPDATE`). Si no alcanza, el pedido queda en revisión de stock y se avisa al encargado.
+   Si en la reunión se acordó otro anticipo, puede iniciarla igual escribiendo el motivo, que queda en el historial.
 4. El **saldo** se paga al instalar: la instalación no se cierra mientras quede saldo por registrar.
 
 | Endpoint | Quién | Qué hace |
@@ -167,7 +168,7 @@ En el panel, **Ventas** lista las cotizaciones y las reuniones por agendar. En l
 | `GET /api/ventas/pedidos` · `/resumen` | Admin, Ventas | Pedidos en etapa de venta · contadores del Dashboard |
 | `PATCH /api/ventas/pedidos/:codigo/reunion` | Admin, Ventas | Fecha y hora de la reunión |
 | `PATCH /api/ventas/pedidos/:codigo/precio` | Admin | Precio final acordado, con motivo |
-| `POST /api/ventas/pedidos/:codigo/iniciar-produccion` | Admin | Con el anticipo cubierto, descuenta la madera y pasa a la fase 1 |
+| `POST /api/ventas/pedidos/:codigo/iniciar-produccion` | Admin | Descuenta la madera y pasa a la fase 1. Sin el anticipo cubierto exige `{ motivo }` |
 | `POST /api/pagos` · `/api/pagos/:id/anular` | Admin | Registra un pago recibido · lo anula con motivo |
 | `GET` · `PUT /api/configuracion` | Todos · Admin | Datos del negocio que responde el bot y WhatsApp del encargado |
 | `/api/internal/*` (`catalogo`, `maderas`, `cotizaciones`, `negocio`, `pedidos/estado`, `pedidos/:codigo/reunion`) | Rasa (`X-Service-Token`) | Lo mismo, para el asistente |

@@ -11,7 +11,7 @@ const FILTROS = [
   { valor: 'REUNION_SOLICITADA', texto: 'Reunión por agendar' },
   { valor: 'REUNION_AGENDADA', texto: 'Reunión agendada' },
   { valor: 'COTIZADO', texto: 'Solo cotizados' },
-  { valor: 'REVISION_STOCK', texto: 'Con anticipo, sin madera' },
+  { valor: 'REVISION_STOCK', texto: 'Esperan madera' },
 ];
 
 // Con la lista y la ficha lado a lado (pantallas de 64rem o más), elegir un pedido no necesita desplazar la página.
@@ -95,7 +95,7 @@ export default function VentasPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Ventas"
-        descripcion="Cotizaciones y reuniones con los clientes. El bot nunca cobra: el precio final y los pagos se acuerdan en la reunión, y la producción empieza con el anticipo."
+        descripcion="Cotizaciones y reuniones con los clientes. El bot nunca cobra: el precio final, el anticipo y los pagos se acuerdan en la reunión."
         acciones={
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className={claseControl} aria-label="Filtrar por etapa">
             {FILTROS.map((f) => <option key={f.valor} value={f.valor}>{f.texto}</option>)}

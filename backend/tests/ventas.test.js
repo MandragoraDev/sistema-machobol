@@ -181,12 +181,13 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     expect(bajo.body.error).toBe('El precio no puede quedar por debajo de lo ya pagado (15.000,00 Bs).');
   });
 
-  it('la producción empieza solo con el anticipo cubierto (50 %) y descuenta la madera una sola vez', async () => {
+  it('la producción empieza con el anticipo cubierto (50 %) y descuenta la madera una sola vez', async () => {
     const codigo = await nuevoPedido();
     await pagar(codigo, 10000);
     let res = await api(admin, 'post', `/pedidos/${codigo}/iniciar-produccion`);
     expect(res.status).toBe(409);
-    expect(res.body.error).toBe('Para iniciar la producción falta el anticipo: se pagaron 10.000,00 Bs de 10.868,00 Bs (50 % del precio acordado).');
+    expect(res.body.error).toBe('Falta el anticipo: se pagaron 10.000,00 Bs de 10.868,00 Bs (50 % del precio acordado). '
+      + 'Para iniciar la producción igual, explica el motivo.');
     expect((await api(ventas, 'post', `/pedidos/${codigo}/iniciar-produccion`)).status).toBe(403);
 
     await pagar(codigo, 868);
@@ -202,6 +203,47 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     expect(rows).toEqual([{ tipo: 'SALIDA', cantidad_m2: '-9.6800' }]);
     const { rows: [madera] } = await db.query('SELECT stock_actual_m2 FROM inventario_madera WHERE id = $1', [cedro]);
     expect(madera.stock_actual_m2).toBe('90.3200');
+  });
+
+  it('sin el anticipo completo, el Admin inicia la producción igual si explica el motivo, y queda en el historial', async () => {
+    const codigo = await nuevoPedido();
+    await pagar(codigo, 8000);
+    expect((await api(admin, 'post', `/pedidos/${codigo}/iniciar-produccion`).send({ motivo: 'ok' })).status).toBe(400);
+
+    const res = await api(admin, 'post', `/pedidos/${codigo}/iniciar-produccion`)
+      .send({ motivo: '  En la reunión se acordó un anticipo de 8.000 Bs. ' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ resultado: 'EN_PRODUCCION', pedido: { estado: 'EN_PRODUCCION', fase: { orden: 1 } } });
+    expect(res.body.pedido.historial.at(-1)).toMatchObject({
+      estado_nuevo: 'EN_PRODUCCION',
+      usuario: 'Admin Pruebas',
+      motivo: 'Producción iniciada sin el anticipo completo (pagado 8.000,00 de 10.868,00 Bs). '
+        + 'Motivo: En la reunión se acordó un anticipo de 8.000 Bs.',
+    });
+
+    // Al cliente no se le dice «recibimos su anticipo»: solo que su pedido entró a producción.
+    await esperarPendientes();
+    const { rows: [ultimo] } = await db.query(
+      "SELECT contenido FROM mensajes_whatsapp WHERE cliente_id = $1 AND direccion = 'OUT' ORDER BY id DESC LIMIT 1",
+      [cliente.id],
+    );
+    expect(textoVisible(ultimo.contenido)).toMatch(new RegExp(`^Su pedido \\*${codigo}\\* ya está en producción \\(etapa 1 de 11:`));
+  });
+
+  it('si falta madera, un pedido aprobado sin el anticipo completo se reintenta sin volver a pedir el motivo', async () => {
+    await fijarStockCedro(5);
+    const codigo = await nuevoPedido();
+    const motivo = 'Cliente frecuente: paga el resto a la entrega';
+    expect((await ventasService.iniciarProduccion(codigo, usuarioAdmin, { motivo })).resultado).toBe('REVISION_STOCK');
+    const { rows: [nota] } = await db.query(
+      'SELECT h.motivo FROM historial_pedido h JOIN pedidos p ON p.id = h.pedido_id WHERE p.codigo = $1 ORDER BY h.id DESC LIMIT 1',
+      [codigo],
+    );
+    expect(nota.motivo).toBe('Falta madera: se necesitan 9,68 m² de Cedro 1″ y hay 5,00 m². '
+      + `Producción aprobada sin el anticipo completo (pagado 0,00 de 10.868,00 Bs). Motivo: ${motivo}.`);
+
+    await fijarStockCedro(50);
+    expect((await ventasService.iniciarProduccion(codigo, usuarioAdmin)).resultado).toBe('EN_PRODUCCION');
   });
 
   it('dos pedidos compiten por la última madera: uno entra a producción, el otro a revisión de stock, y se avisa al encargado', async () => {

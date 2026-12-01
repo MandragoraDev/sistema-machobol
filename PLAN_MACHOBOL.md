@@ -170,7 +170,9 @@ total_final    = precio final acordado        (nace igual a total_exacto; el Adm
 ### 2.3 Transacción ACID al iniciar la producción
 
 Desde el Sprint 6 no hay cobro automático: el Admin registra los pagos que recibe y, con el anticipo cubierto (50 % del
-precio acordado), pulsa **Iniciar producción**. El descuento de madera ocurre solo dentro de esta transacción:
+precio acordado), pulsa **Iniciar producción**. Si en la reunión se acordó otro anticipo, puede iniciarla igual
+escribiendo el motivo, que queda en el historial con lo pagado (desde el 2026-12-01). El descuento de madera ocurre solo
+dentro de esta transacción:
 
 ```sql
 BEGIN;
@@ -482,7 +484,8 @@ empieza con un **anticipo del 50 %**. No hay cobro por el bot ni integración co
 **Decisiones del negocio (2026-11-25):**
 - Nunca se cobra por conversar, por preguntar ni por cotizar. Si la cotización le agrada, el cliente pide una reunión
   con un asesor y ahí se coordina el precio final y los pagos.
-- Para iniciar la fabricación se exige un anticipo del 50 % del precio acordado (porcentaje editable).
+- Para iniciar la fabricación se pide un anticipo del 50 % del precio acordado (porcentaje editable). Si en la reunión
+  se acuerda otro monto, el Admin puede iniciarla igual explicando el motivo (queda en el historial).
 - Formas de pago: QR, efectivo, transferencia y cheque. Los pagos los registra el Admin.
 - Tienda en Santa Cruz de la Sierra (4to anillo y calle Las Anguilas, a una cuadra de la radial 19); atención de 7:30 a
   21:00. Fabricación de un portón: de 3 semanas a 1 mes. Instalación a nivel nacional.
@@ -500,7 +503,7 @@ empieza con un **anticipo del 50 %**. No hay cobro por el bot ni integración co
 COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fija fecha──► REUNIÓN AGENDADA
 (precio referencial)            (con la preferencia de horario del cliente)         │ reunión: precio final acordado
                                                                                      │ y pagos registrados
-                         anticipo ≥ 50 % ─► "Iniciar producción" ─► EN_PRODUCCION → … (Sprint 5)
+   anticipo ≥ 50 % (o menos, con motivo) ─► "Iniciar producción" ─► EN_PRODUCCION → … (Sprint 5)
                                                                  └► REVISION_STOCK + aviso, si falta madera
 ```
 

@@ -19,4 +19,9 @@ const solicitudReunion = z.object({
   preferencia: z.string().trim().max(300).optional(),
 });
 
-module.exports = { filtro, reunion, precio, solicitudReunion };
+// Solo hace falta si el anticipo no está cubierto: por qué se inicia igual (p. ej., otro anticipo acordado en la reunión).
+const inicioProduccion = z.object({
+  motivo: z.string().trim().min(5, 'Explica por qué se inicia sin el anticipo completo (mínimo 5 caracteres)').max(500).optional(),
+});
+
+module.exports = { filtro, reunion, precio, solicitudReunion, inicioProduccion };

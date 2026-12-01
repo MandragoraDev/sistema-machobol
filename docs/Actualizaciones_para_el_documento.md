@@ -20,7 +20,8 @@ indica.
 3. El asesor (rol Ventas o Admin) **agenda la reunión** en el panel, y el cliente recibe la confirmación por WhatsApp.
 4. En la reunión se acuerdan en persona el **precio final** y los pagos. El Admin registra cada pago: QR, efectivo,
    transferencia o cheque.
-5. Con un **anticipo de al menos el 50 %** se inicia la producción. El porcentaje es editable.
+5. Con un **anticipo de al menos el 50 %** se inicia la producción. El porcentaje es editable. Si en la reunión se
+   acuerda otro monto, el Admin puede iniciarla igual escribiendo el motivo, que queda en el historial junto con lo pagado.
 6. El **saldo se paga al instalar**: el sistema no deja cerrar un pedido como entregado mientras quede saldo.
 
 **Justificación:**
@@ -37,8 +38,8 @@ indica.
 | Cotizado | Cotización emitida con precio referencial |
 | Reunión solicitada | El cliente aceptó la cotización y pidió una reunión |
 | Reunión agendada | El asesor fijó la fecha de la reunión |
-| Revisión de stock | El anticipo está cubierto, pero falta madera para empezar |
-| En producción | Anticipo recibido y madera descontada; avanza por las fases 1 a 10 |
+| Revisión de stock | La producción está aprobada, pero falta madera para empezar |
+| En producción | Producción aprobada y madera descontada; avanza por las fases 1 a 10 |
 | En ruta / instalación | Despachado del taller (fase 11) |
 | Entregado / instalado | Instalación terminada y saldo pagado |
 | Cancelado | Pedido anulado |

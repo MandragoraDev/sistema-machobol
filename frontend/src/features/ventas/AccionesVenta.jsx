@@ -26,23 +26,33 @@ function Paso({ numero, titulo, hecho, children }) {
   );
 }
 
+// Los montos llegan como texto exacto ("10868.00"); en centavos se restan sin errores de redondeo.
+const centavos = (texto) => Math.round(Number(texto) * 100);
+const aMonto = (cent) => (cent / 100).toFixed(2);
+
 function Ayuda({ id, children }) {
   return <p id={id} className="text-xs text-stone-500">{children}</p>;
 }
 
 /**
  * Acciones de la venta, antes de la producción, en el orden en que ocurren: agendar la reunión con el cliente
- * (Admin y Ventas), registrar el precio acordado e iniciar la producción cuando el anticipo está cubierto (Admin).
+ * (Admin y Ventas), registrar el precio acordado e iniciar la producción (Admin): con el anticipo cubierto, o sin él
+ * si en la reunión se acordó otro monto, explicando el motivo.
  */
 export default function AccionesVenta({ pedido, rol, onHecho }) {
   const esAdmin = rol === 'ADMIN';
   const ruta = `/ventas/pedidos/${pedido.codigo}`;
+  const { cuenta } = pedido;
+  const faltaAnticipo = Math.max(0, centavos(cuenta.anticipo_requerido) - centavos(cuenta.pagado));
   const [fecha, setFecha] = useState(pedido.reunion.fecha ? aFechaHoraLocal(pedido.reunion.fecha) : '');
   const [precio, setPrecio] = useState(pedido.total_final);
   const [motivo, setMotivo] = useState('');
+  const [motivoInicio, setMotivoInicio] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
-  const ids = { fecha: useId(), precio: useId(), motivo: useId(), ayudaFecha: useId(), ayudaPrecio: useId() };
+  const ids = {
+    fecha: useId(), precio: useId(), motivo: useId(), inicio: useId(), ayudaFecha: useId(), ayudaPrecio: useId(), ayudaInicio: useId(),
+  };
 
   async function ejecutar(sufijo, method, body, mensaje) {
     setError(null);
@@ -149,21 +159,50 @@ export default function AccionesVenta({ pedido, rol, onHecho }) {
 
         {esAdmin && (
           <Paso numero={3} titulo="Iniciar la producción" hecho={false}>
-            <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
-              <p className="text-sm text-stone-700">
-                {pedido.cuenta.anticipo_cubierto
-                  ? 'Anticipo cubierto: se descuenta la madera y el pedido entra a la fase 1.'
-                  : `Se habilita al registrar el anticipo del ${pedido.cuenta.anticipo_pct} % en Pagos.`}
-              </p>
-              <Boton
-                variante="exito"
-                disabled={enviando || !pedido.cuenta.anticipo_cubierto}
-                className="shrink-0"
-                onClick={() => ejecutar('iniciar-produccion', 'POST', undefined, 'Producción iniciada.')}
+            {cuenta.anticipo_cubierto ? (
+              <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
+                <p className="text-sm text-stone-700">Anticipo cubierto: se descuenta la madera y el pedido entra a la fase 1.</p>
+                <Boton
+                  variante="exito"
+                  disabled={enviando}
+                  className="shrink-0"
+                  onClick={() => ejecutar('iniciar-produccion', 'POST', undefined, 'Producción iniciada.')}
+                >
+                  Iniciar producción
+                </Boton>
+              </div>
+            ) : (
+              <form
+                className="space-y-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  ejecutar('iniciar-produccion', 'POST', { motivo: motivoInicio.trim() }, 'Producción iniciada.');
+                }}
               >
-                Iniciar producción
-              </Boton>
-            </div>
+                <p id={ids.ayudaInicio} className="text-sm text-stone-700">
+                  Faltan {formatearBs(aMonto(faltaAnticipo))} Bs para el anticipo del {cuenta.anticipo_pct} %. Si en la reunión se
+                  acordó otro monto, puedes iniciarla igual explicando el motivo: queda en el historial.
+                </p>
+                <div className="flex flex-col gap-2 @md:flex-row">
+                  <label htmlFor={ids.inicio} className="sr-only">Motivo para iniciar sin el anticipo completo</label>
+                  <input
+                    id={ids.inicio}
+                    type="text"
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    placeholder="Ej.: se acordó un anticipo de 25.000 Bs"
+                    value={motivoInicio}
+                    onChange={(e) => setMotivoInicio(e.target.value)}
+                    aria-describedby={ids.ayudaInicio}
+                    className={`${claseInput} @md:flex-1`}
+                  />
+                  <Boton type="submit" variante="exito" disabled={enviando || motivoInicio.trim().length < 5} className="shrink-0">
+                    Iniciar producción
+                  </Boton>
+                </div>
+              </form>
+            )}
           </Paso>
         )}
       </ol>

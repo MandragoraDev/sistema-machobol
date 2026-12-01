@@ -1,5 +1,5 @@
 // Venta de un portón (Sprint 6): cotización con precio referencial → reunión con un asesor → precio acordado y pagos →
-// inicio de la producción con el anticipo cubierto (PLAN §2.3: el descuento de madera es una transacción ACID).
+// inicio de la producción con el anticipo cubierto, o sin él con un motivo (PLAN §2.3: el descuento de madera es ACID).
 const db = require('../../config/db');
 const AppError = require('../../utils/AppError');
 const { formatearDecimal, formatearFechaHora, formatearM2, formatearTelefono, nombreMadera } = require('../../utils/formato');
@@ -15,7 +15,7 @@ const pedidosRepository = require('../pedidos/pedidos.repository');
 const whatsappEnvio = require('../whatsapp/whatsapp.envio');
 const ventasRepository = require('./ventas.repository');
 
-// Antes de producción. REVISION_STOCK: el anticipo está cubierto, pero faltaba madera.
+// Antes de producción. REVISION_STOCK: la producción se aprobó, pero faltaba madera.
 const PUEDE_INICIAR_PRODUCCION = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK'];
 const PUEDE_AGENDAR = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA'];
 const CERRADOS = ['CANCELADO', 'ENTREGADO'];
@@ -151,22 +151,33 @@ function faltaMadera(pedido, madera, disponible) {
   return `se necesitan ${formatearM2(pedido.madera_requerida_m2)} m² de ${nombreMadera(madera)} y hay ${formatearM2(disponible)} m²`;
 }
 
+/** Para el historial, cuando la producción se aprueba sin el anticipo completo: lo pagado y el motivo del Admin. */
+function sinAnticipo(cuenta, motivo) {
+  return `sin el anticipo completo (pagado ${formatearDecimal(cuenta.pagado)} de ${formatearDecimal(cuenta.anticipo_requerido)} Bs). `
+    + `Motivo: ${motivo.replace(/[.\s]+$/, '')}.`;
+}
+
 /**
- * Inicia la producción (Admin). Exige el anticipo cubierto y descuenta la madera en la misma transacción, con el
- * pedido y la madera bloqueados (FOR UPDATE): dos pedidos que compiten por la última madera nunca la descuentan dos veces.
- * Si la madera no alcanza, el pedido queda en REVISION_STOCK y se avisa al encargado; cuando se repone, se reintenta.
+ * Inicia la producción (Admin) y descuenta la madera en la misma transacción, con el pedido y la madera bloqueados
+ * (FOR UPDATE): dos pedidos que compiten por la última madera nunca la descuentan dos veces. Lo normal es el anticipo
+ * cubierto; si en la reunión se acordó otro, el Admin puede iniciarla igual explicando el motivo (queda en el historial).
+ * Si la madera no alcanza, el pedido queda en REVISION_STOCK y se avisa al encargado; cuando se repone, se reintenta
+ * sin volver a pedir el anticipo: la producción ya estaba aprobada.
  */
-async function iniciarProduccion(codigo, usuario) {
+async function iniciarProduccion(codigo, usuario, { motivo } = {}) {
   const efecto = await db.withTransaction(async (client) => {
     const pedido = await bloquearPedido(client, codigo);
     if (!PUEDE_INICIAR_PRODUCCION.includes(pedido.estado)) {
       throw new AppError(409, `El pedido ${codigo} está «${pedido.estado_nombre}»: no se puede iniciar su producción.`);
     }
     const cuenta = await pagosService.cuentaDePedido(pedido, client);
-    if (!cuenta.anticipo_cubierto) {
-      throw new AppError(409, `Para iniciar la producción falta el anticipo: se pagaron ${formatearDecimal(cuenta.pagado)} Bs `
-        + `de ${formatearDecimal(cuenta.anticipo_requerido)} Bs (${String(cuenta.anticipo_pct).replace('.', ',')} % del precio acordado).`);
+    const reintento = pedido.estado === 'REVISION_STOCK';
+    if (!cuenta.anticipo_cubierto && !reintento && !motivo) {
+      throw new AppError(409, `Falta el anticipo: se pagaron ${formatearDecimal(cuenta.pagado)} Bs `
+        + `de ${formatearDecimal(cuenta.anticipo_requerido)} Bs (${String(cuenta.anticipo_pct).replace('.', ',')} % del precio acordado). `
+        + 'Para iniciar la producción igual, explica el motivo.');
     }
+    const conAnticipo = cuenta.anticipo_cubierto;
 
     const descuenta = pedido.madera_id && aEntero(pedido.madera_requerida_m2, 4) > 0n;
     if (descuenta) {
@@ -182,26 +193,31 @@ async function iniciarProduccion(codigo, usuario) {
         if (pedido.estado === 'REVISION_STOCK') {
           throw new AppError(409, `Aún falta madera: ${detalle}.`);
         }
-        await pedidosRepository.anotarCambio(client, { usuarioId: usuario.id, motivo: `Anticipo cubierto, pero falta madera: ${detalle}` });
+        await pedidosRepository.anotarCambio(client, {
+          usuarioId: usuario.id,
+          motivo: conAnticipo
+            ? `Anticipo cubierto, pero falta madera: ${detalle}`
+            : `Falta madera: ${detalle}. Producción aprobada ${sinAnticipo(cuenta, motivo)}`,
+        });
         await pedidosRepository.cambiarEstado(client, pedido.id, 'REVISION_STOCK');
-        return { resultado: 'REVISION_STOCK', pedido, detalle };
+        return { resultado: 'REVISION_STOCK', pedido, detalle, anticipo: conAnticipo };
       }
     }
-    await pedidosRepository.anotarCambio(client, {
-      usuarioId: usuario.id,
-      motivo: pedido.estado === 'REVISION_STOCK' ? 'Madera repuesta: producción iniciada' : 'Anticipo cubierto: producción iniciada',
-    });
+    let nota = 'Anticipo cubierto: producción iniciada';
+    if (reintento) nota = 'Madera repuesta: producción iniciada';
+    else if (!conAnticipo) nota = `Producción iniciada ${sinAnticipo(cuenta, motivo)}`;
+    await pedidosRepository.anotarCambio(client, { usuarioId: usuario.id, motivo: nota });
     const fase = await pedidosRepository.iniciarProduccion(client, pedido.id);
     const madera = descuenta ? await ventasRepository.madera(client, pedido.madera_id) : null;
-    return { resultado: 'EN_PRODUCCION', pedido, fase, madera };
+    return { resultado: 'EN_PRODUCCION', pedido, fase, madera, anticipo: conAnticipo };
   });
 
-  const { resultado, pedido } = efecto;
+  const { resultado, pedido, anticipo } = efecto;
   if (resultado === 'REVISION_STOCK') {
     avisos.avisarEncargado('MADERA_INSUFICIENTE',
-      `Pedido ${pedido.codigo}: ${efecto.detalle}. El anticipo ya está cubierto: registra el ingreso de madera y pulsa «Reintentar producción» en su ficha.`);
+      `Pedido ${pedido.codigo}: ${efecto.detalle}. La producción ya está aprobada: registra el ingreso de madera y pulsa «Iniciar producción» en su ficha.`);
     whatsappEnvio.notificar(pedido.wa_id, pedido.cliente_id,
-      `Recibimos su anticipo del pedido *${pedido.codigo}*. Un asesor le escribirá para confirmar la fecha de inicio de la fabricación.`, pedido.codigo);
+      `${anticipo ? 'Recibimos su anticipo del' : 'Confirmamos su'} pedido *${pedido.codigo}*. Un asesor le escribirá para confirmar la fecha de inicio de la fabricación.`, pedido.codigo);
     return { resultado, mensaje: `Falta madera: ${efecto.detalle}. El pedido quedó en revisión de stock y se avisó al encargado.` };
   }
 
@@ -213,7 +229,7 @@ async function iniciarProduccion(codigo, usuario) {
   }
   const { tiempo_fabricacion: tiempo } = await configuracionService.obtener();
   whatsappEnvio.notificar(pedido.wa_id, pedido.cliente_id,
-    `¡Recibimos su anticipo! Su pedido *${pedido.codigo}* ya está en producción (etapa 1 de 11: ${fase.nombre}). `
+    `${anticipo ? '¡Recibimos su anticipo! ' : ''}Su pedido *${pedido.codigo}* ya está en producción (etapa 1 de 11: ${fase.nombre}). `
     + `Tiempo estimado de fabricación: ${tiempo.charAt(0).toLowerCase()}${tiempo.slice(1)}. Le avisaremos por este chat cuando salga hacia la instalación.`, pedido.codigo);
   return { resultado, mensaje: 'Producción iniciada: el pedido entró a la fase 1.' };
 }
