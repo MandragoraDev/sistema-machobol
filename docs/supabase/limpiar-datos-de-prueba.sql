@@ -1,7 +1,8 @@
 -- ====================================================================================================
 -- MACHOBOL: borra el contenido de prueba antes de empezar a operar con clientes reales (SQL Editor de Supabase)
 --
--- Ejecutar UNA sola vez, justo antes de la puesta en marcha. Borra TODOS los clientes, pedidos, pagos, mensajes,
+-- Ejecutar UNA sola vez, justo antes de la puesta en marcha. Borra TODOS los clientes, pedidos, pagos, mensajes
+-- (también los no entendidos: si sirven para reentrenar, exportarlos antes con `npm run indicadores`),
 -- historial y movimientos de inventario; quita la madera y los usuarios de prueba, y deja el stock en 0.
 -- Conserva el catálogo, los precios del Cedro, los estados, las fases y el usuario Administrador.
 --
@@ -11,7 +12,8 @@
 
 BEGIN;
 
-TRUNCATE historial_pedido, pagos, pedido_accesorios, movimientos_inventario, mensajes_whatsapp, pedidos, clientes
+TRUNCATE historial_pedido, pagos, pedido_accesorios, movimientos_inventario, mensajes_whatsapp, mensajes_no_entendidos,
+  pedidos, clientes
   RESTART IDENTITY;
 
 -- Madera de prueba (Tajibo, con precios inventados para probar la elección de madera).
@@ -32,6 +34,7 @@ SELECT (SELECT count(*) FROM clientes)          AS clientes,
        (SELECT count(*) FROM historial_pedido)  AS historial,
        (SELECT count(*) FROM pagos)             AS pagos,
        (SELECT count(*) FROM mensajes_whatsapp) AS mensajes,
+       (SELECT count(*) FROM mensajes_no_entendidos) AS no_entendidos,
        (SELECT count(*) FROM inventario_madera) AS maderas,
        (SELECT sum(stock_actual_m2) FROM inventario_madera) AS stock_m2,
        (SELECT count(*) FROM usuarios)          AS usuarios;

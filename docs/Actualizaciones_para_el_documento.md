@@ -308,7 +308,8 @@ alcanza, porque Rasa solo usa unos 910 MB.
 | 5 | Cerrado el 25/11/2026 | — |
 | 6, parte A | 25/11/2026 | Venta con reunión, anticipo, pagos, configuración del negocio, avisos |
 | 6, parte B | 26/11 al 01/12/2026 | Despliegue en AWS, WhatsApp real, plantillas, política de privacidad |
-| 7 | 02/12 al 23/12/2026 (propuesto) | Catálogo de parques infantiles (listo el 02/12), pruebas finales, reentrenamiento, limpieza de datos de prueba y documentación final |
+| 7, desarrollo | 02/12 al 13/12/2026 | Catálogo de parques (con fotos, por gama), anulación de pedidos (R-22), reportes (R-16), registro de mensajes no entendidos, pruebas de estrés y resistencia, script de indicadores, procedimiento de reentrenamiento y guía UAT. Hecho hasta el 09/12 (secciones 12 a 20) |
+| 7, validación | 14/12 al 23/12/2026 | Casos UAT con el personal y con clientes, sobre el sistema desplegado; indicadores reales con `npm run indicadores`; reentrenamiento con las frases no entendidas aprobadas; medición de rendimiento en el servidor; limpieza de datos de prueba y puesta en marcha |
 
 ---
 
@@ -323,8 +324,11 @@ alcanza, porque Rasa solo usa unos 910 MB.
   - agregar "solicitar reunión", "hablar con un asesor", "agendar reunión", "acordar precio", "registrar / anular
     pago", "iniciar producción", "configurar datos del negocio", "ver parques y cotizar un parque", "administrar el
     catálogo de parques", "anular pedido" y "generar reportes".
-- **Modelo entidad-relación:** con `pagos` y `configuracion_negocio`; sin `pagos_qr`. En `productos`, las columnas nuevas
-  `codigo`, `linea` y `fotos` (sección 12).
+- **Modelo entidad-relación:** con `pagos`, `configuracion_negocio` y `mensajes_no_entendidos` (sección 19); sin
+  `pagos_qr`. En `productos`, las columnas nuevas `codigo`, `linea` y `fotos` (sección 12). En total, 17 tablas.
+- **Diagrama de estados del pedido:** la transición a `CANCELADO` (anulación, sección 13).
+- **Tablas de resultados:** estrés y resistencia (sección 16) e indicadores reales (sección 17, después de la
+  validación).
 - **Cronograma:** sección 10.
 
 ---
