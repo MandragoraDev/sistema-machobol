@@ -2,7 +2,7 @@
 -- MACHOBOL: creación completa de la base de datos en Supabase (SQL Editor)
 --
 -- Ejecutar UNA sola vez, sobre un proyecto vacío. Todo corre en una transacción: si algo falla, no queda nada a medias.
--- Generado el 2026-11-25 a partir de backend/src/db/migrations (9 migraciones) y del seed.
+-- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-09 (11 migraciones).
 -- No editar a mano: los cambios futuros se hacen con una migración nueva y `npm run db:migrate`.
 --
 -- Después de ejecutarlo, falta solo el usuario Administrador: lo crea `npm run db:seed` con los datos del .env
@@ -727,6 +727,52 @@ ALTER TABLE configuracion_negocio ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620808000_venta-con-reunion-y-anticipo', now());
 
 -- ====================================================================================================
+-- Migración 1793620809000_catalogo-de-parques
+-- ====================================================================================================
+
+-- Catálogo de parques infantiles (Sprint 7). Cada parque es un producto de precio fijo con:
+--   codigo: identificador estable que usan los botones del asistente ("MINI_KINDER");
+--   linea:  la gama con la que el negocio agrupa sus modelos ("Gama Kinder");
+--   fotos:  rutas de las fotos, relativas al panel (frontend/public/parques/…), que el bot envía por WhatsApp.
+-- Los parques se cargan con el seed; los portones no necesitan código.
+ALTER TABLE productos
+  ADD COLUMN codigo VARCHAR(40),
+  ADD COLUMN linea  VARCHAR(60),
+  ADD COLUMN fotos  TEXT[] NOT NULL DEFAULT '{}',
+  ADD CONSTRAINT uq_productos_codigo UNIQUE (codigo),
+  ADD CONSTRAINT ck_productos_codigo CHECK (codigo ~ '^[A-Z0-9_]{2,40}$');
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620809000_catalogo-de-parques', now());
+
+-- ====================================================================================================
+-- Migración 1793620810000_registro-de-no-entendidos
+-- ====================================================================================================
+
+-- Mensajes que el asistente no entendió (la confianza de la intención quedó bajo el umbral: nlu_fallback). Los
+-- registra el servidor de acciones por la API interna en el momento en que ocurren, con las intenciones que el modelo
+-- consideró más probables. Sirven para reentrenar el NLU con frases reales (docs/REENTRENAMIENTO_NLU.md) y para medir
+-- cuántos mensajes no se entienden (npm run indicadores).
+CREATE TABLE mensajes_no_entendidos (
+  id           INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  cliente_id   INTEGER      NOT NULL REFERENCES clientes (id),
+  texto        TEXT         NOT NULL,
+  -- [{ "intencion": "consultar_parques", "confianza": 0.31 }, …]: hasta 3, de la más probable a la menos.
+  intenciones  JSONB        NOT NULL DEFAULT '[]',
+  -- Formulario activo cuando no se entendió (formulario_cotizacion, formulario_confirmar_pedido), o NULL.
+  formulario   VARCHAR(60),
+  creado_en    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+  CONSTRAINT ck_mensajes_no_entendidos_texto CHECK (length(btrim(texto)) > 0),
+  CONSTRAINT ck_mensajes_no_entendidos_intenciones CHECK (jsonb_typeof(intenciones) = 'array')
+);
+
+CREATE INDEX ix_mensajes_no_entendidos_creado_en ON mensajes_no_entendidos (creado_en);
+
+-- Como el resto de las tablas: la API pública de Supabase no la ve (ver 1793620807000_proteger-api-de-supabase).
+ALTER TABLE mensajes_no_entendidos ENABLE ROW LEVEL SECURITY;
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620810000_registro-de-no-entendidos', now());
+
+-- ====================================================================================================
 -- Datos base del sistema (equivalente a `npm run db:seed`, sin el usuario Administrador)
 -- ====================================================================================================
 
@@ -758,6 +804,23 @@ FROM (VALUES
 JOIN productos p ON p.nombre = v.nombre
 JOIN inventario_madera m ON m.especie = 'Cedro' AND m.espesor_pulg = 1
 ON CONFLICT (producto_id, madera_id) DO NOTHING;
+
+-- Parques infantiles: precio fijo de catálogo (lista de precios de gerencia, 2026-12-02). Las fotos están en
+-- frontend/public/parques. Los parques con accesorios de fibra y los miradores los cotiza un asesor.
+INSERT INTO productos (categoria_id, codigo, nombre, linea, descripcion, modo_precio, precio_fijo, fotos)
+SELECT c.id, v.codigo, v.nombre, v.linea, v.descripcion, 'FIJO', v.precio, v.fotos
+FROM categorias_producto c, (VALUES
+  ('MINI_KINDER', 'Parque Mini Kinder', 'Gama Kinder', NULL, 8000, ARRAY['parques/mini-kinder-1.jpg', 'parques/mini-kinder-2.jpg', 'parques/mini-kinder-3.jpg']),
+  ('KINDER_ESPECIAL', 'Parque Kinder Especial', 'Gama Kinder', NULL, 15000, ARRAY['parques/kinder-especial-1.jpg', 'parques/kinder-especial-2.jpg', 'parques/kinder-especial-3.jpg']),
+  ('KINDER_MEDIANO', 'Parque Kinder Mediano', 'Gama Kinder', NULL, 25000, ARRAY['parques/kinder-mediano-1.jpg', 'parques/kinder-mediano-2.jpg']),
+  ('KINDER_GRANDE', 'Parque Kinder Grande', 'Gama Kinder', NULL, 45000, ARRAY['parques/kinder-grande-1.jpg']),
+  ('ESTANDAR_MEDIANO', 'Parque Estándar Mediano', 'Estándar / Especial', NULL, 20000, ARRAY['parques/estandar-mediano-1.jpg', 'parques/estandar-mediano-2.jpg', 'parques/estandar-mediano-3.jpg']),
+  ('ESTANDAR_GRANDE', 'Parque Estándar Grande', 'Estándar / Especial', NULL, 28000, ARRAY['parques/estandar-grande-1.jpg', 'parques/estandar-grande-2.jpg', 'parques/estandar-grande-3.jpg']),
+  ('ESPECIAL_MEDIANO', 'Parque Especial Mediano', 'Estándar / Especial', NULL, 22000, ARRAY['parques/especial-mediano-1.jpg', 'parques/especial-mediano-2.jpg', 'parques/especial-mediano-3.jpg']),
+  ('MUNICIPAL_MEDIANO', 'Parque Municipal Mediano', 'Parques municipales', 'Con resbalines de plancha.', 58000, ARRAY[]::text[])
+) AS v(codigo, nombre, linea, descripcion, precio, fotos)
+WHERE c.nombre = 'Parques infantiles'
+ON CONFLICT (nombre) DO NOTHING;
 
 INSERT INTO accesorios (codigo, nombre, tipo_adicional, precio, tipo_porton_compatible)
 SELECT codigo, nombre, tipo::tipo_adicional, precio, compatible::tipo_porton FROM (VALUES

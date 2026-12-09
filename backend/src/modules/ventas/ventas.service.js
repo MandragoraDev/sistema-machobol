@@ -18,6 +18,8 @@ const ventasRepository = require('./ventas.repository');
 // Antes de producción. REVISION_STOCK: la producción se aprobó, pero faltaba madera.
 const PUEDE_INICIAR_PRODUCCION = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK'];
 const PUEDE_AGENDAR = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA'];
+// Se pueden anular hasta antes de la producción (R-22): los mismos estados desde los que se inicia.
+const ANULABLES = PUEDE_INICIAR_PRODUCCION;
 const CERRADOS = ['CANCELADO', 'ENTREGADO'];
 
 async function listar({ estado } = {}) {
@@ -28,7 +30,7 @@ async function listar({ estado } = {}) {
     estado_nombre: p.estado_nombre,
     cliente: { nombre: p.cliente, wa_id: p.wa_id },
     canal: p.canal,
-    porton: { tipo_porton: p.tipo_porton, ancho_m: p.ancho_m, alto_m: p.alto_m },
+    porton: { producto: p.producto, tipo_porton: p.tipo_porton, ancho_m: p.ancho_m, alto_m: p.alto_m },
     total_referencial: p.total_exacto,
     precio_acordado: p.total_final,
     pagado: p.pagado,
@@ -234,4 +236,38 @@ async function iniciarProduccion(codigo, usuario, { motivo } = {}) {
   return { resultado, mensaje: 'Producción iniciada: el pedido entró a la fase 1.' };
 }
 
-module.exports = { listar, resumen, solicitarReunion, solicitarAsesor, agendarReunion, acordarPrecio, iniciarProduccion };
+/**
+ * Anula un pedido (solo Admin, R-22): pasa a CANCELADO con el motivo en el historial inmutable. Solo antes de la
+ * producción: en esos estados todavía no se descontó madera (la salida se registra al pasar a EN_PRODUCCION), así que
+ * el inventario no se toca. Con pagos vigentes se rechaza: primero se anulan los pagos, cada uno con su motivo.
+ * `desde` es el estado que se veía en la ficha (concurrencia optimista, como al mover fases): si el pedido cambió
+ * entretanto, se rechaza en vez de anular algo que ya no es lo que el Admin estaba viendo.
+ */
+async function anular(codigo, { motivo, desde }, usuario) {
+  await db.withTransaction(async (client) => {
+    const pedido = await bloquearPedido(client, codigo);
+    if (desde.estado !== pedido.estado) {
+      throw new AppError(409, `El pedido ${codigo} cambió mientras lo veías (ahora está «${pedido.estado_nombre}»). `
+        + 'Actualiza la ficha antes de anularlo.');
+    }
+    if (pedido.estado === 'CANCELADO') {
+      throw new AppError(409, `El pedido ${codigo} ya está anulado.`);
+    }
+    if (!ANULABLES.includes(pedido.estado)) {
+      throw new AppError(409, `El pedido ${codigo} está «${pedido.estado_nombre}»: una vez iniciada la producción ya no se puede anular.`);
+    }
+    const pagado = await pagosRepository.totalVigente(client, pedido.id);
+    if (aEntero(pagado, 2) > 0n) {
+      throw new AppError(409, `El pedido ${codigo} tiene pagos registrados por ${formatearDecimal(pagado)} Bs. `
+        + 'Primero anula esos pagos (en la ficha, sección Pagos, con su motivo) y después anula el pedido.');
+    }
+    // Red de seguridad: por el flujo, un pedido anulable nunca descontó madera.
+    if (await ventasRepository.descontoMadera(client, pedido.id)) {
+      throw new AppError(409, `El pedido ${codigo} ya descontó madera del inventario: no se puede anular.`);
+    }
+    await pedidosRepository.anotarCambio(client, { usuarioId: usuario.id, motivo: `Pedido anulado. Motivo: ${motivo.replace(/[.\s]+$/, '')}.` });
+    await pedidosRepository.cambiarEstado(client, pedido.id, 'CANCELADO');
+  });
+}
+
+module.exports = { listar, resumen, solicitarReunion, solicitarAsesor, agendarReunion, acordarPrecio, iniciarProduccion, anular };

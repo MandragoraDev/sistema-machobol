@@ -5,7 +5,7 @@ import { EncabezadoPagina, ErrorApi, claseControl } from '../../components/ui.js
 import { formatearBs, formatearFechaHora } from '../../utils/formato.js';
 import DetallePedido from '../logistica/DetallePedido.jsx';
 import EstadoPedido from '../logistica/EstadoPedido.jsx';
-import { describirPorton } from '../logistica/porton.js';
+import { describirProducto } from '../logistica/producto.js';
 
 const FILTROS = [
   { valor: '', texto: 'Todas las etapas de venta' },
@@ -13,6 +13,7 @@ const FILTROS = [
   { valor: 'REUNION_AGENDADA', texto: 'Reunión agendada' },
   { valor: 'COTIZADO', texto: 'Solo cotizados' },
   { valor: 'REVISION_STOCK', texto: 'Esperan madera' },
+  { valor: 'CANCELADO', texto: 'Anulados' },
 ];
 
 // Con la lista y la ficha lado a lado (pantallas de 64rem o más), elegir un pedido no necesita desplazar la página.
@@ -46,7 +47,7 @@ function TarjetaPedido({ pedido, activo, onElegir }) {
           {pedido.cliente.nombre || 'Sin nombre'} <span className="text-stone-500">· +{pedido.cliente.wa_id}</span>
         </p>
         <p className="text-sm text-stone-600">
-          {describirPorton(pedido.porton)}
+          {describirProducto(pedido.porton)}
           {pedido.fuera_ciudad && ' · fuera de la ciudad'}
         </p>
         <div className="mt-2 flex items-end justify-between gap-3">
@@ -122,7 +123,8 @@ export default function VentasPage() {
           ) : (
             <>
               <p className="px-1 text-xs text-stone-500">
-                {pedidos.length === 1 ? '1 pedido' : `${pedidos.length} pedidos`} · primero las reuniones por agendar
+                {pedidos.length === 1 ? '1 pedido' : `${pedidos.length} pedidos`}
+                {!filtro && ' · primero las reuniones por agendar'}
               </p>
               <ul className="space-y-2">
                 {pedidos.map((p) => (

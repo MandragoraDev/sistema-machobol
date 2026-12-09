@@ -6,7 +6,7 @@ const DETALLE = `
          p.fuera_ciudad, p.fecha_reunion, p.preferencia_reunion,
          to_char(p.fecha_instalacion, 'YYYY-MM-DD') AS fecha_instalacion,
          e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase_orden, f.nombre AS fase_nombre,
-         pr.nombre AS producto, pr.tipo_porton,
+         pr.nombre AS producto, pr.tipo_porton, pr.codigo AS producto_codigo, pr.linea AS producto_linea,
          c.id AS cliente_id, c.wa_id, c.nombre AS cliente_nombre, c.ci_nit,
          m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg
   FROM pedidos p
@@ -70,8 +70,18 @@ async function insertarAdicionales(client, pedidoId, adicionales) {
   }
 }
 
-/** Bloquea el pedido (FOR UPDATE) y devuelve lo necesario para registrar pagos, iniciar la producción o moverlo de fase. */
+/**
+ * Bloquea el pedido (FOR UPDATE) y devuelve lo necesario para registrar pagos, iniciar la producción, anularlo o moverlo
+ * de fase. Primero el candado, solo sobre `pedidos`; después la lectura con sus joins. Si otra transacción cambió el
+ * estado o la fase mientras se esperaba el candado, así se lee la versión nueva: con FOR UPDATE sobre la consulta con
+ * joins, PostgreSQL vuelve a evaluar el join con la fila vieja del estado y descarta el pedido (parecería no existir).
+ */
 async function bloquear(client, { id, codigo }) {
+  const { rows: [bloqueado] } = await client.query(
+    `SELECT id FROM pedidos WHERE ${id ? 'id = $1' : 'codigo = $1'} FOR UPDATE`,
+    [id ?? codigo],
+  );
+  if (!bloqueado) return null;
   const { rows } = await client.query(
     `SELECT p.id, p.codigo, p.cliente_id, c.wa_id, c.nombre AS cliente_nombre, p.total_final, p.madera_id,
             p.madera_requerida_m2, p.creado_en, p.fecha_reunion,
@@ -80,11 +90,10 @@ async function bloquear(client, { id, codigo }) {
      JOIN estados_pedido e ON e.id = p.estado_id
      JOIN clientes c ON c.id = p.cliente_id
      LEFT JOIN fases_produccion f ON f.id = p.fase_actual_id
-     WHERE ${id ? 'p.id = $1' : 'p.codigo = $1'}
-     FOR UPDATE OF p`,
-    [id ?? codigo],
+     WHERE p.id = $1`,
+    [bloqueado.id],
   );
-  return rows[0] || null;
+  return rows[0];
 }
 
 /**

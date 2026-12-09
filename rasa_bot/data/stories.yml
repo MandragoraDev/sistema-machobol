@@ -13,6 +13,24 @@ stories:
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
+  - story: Saludo, parques y un modelo
+    steps:
+      - intent: saludar
+      - action: utter_saludo
+      - intent: consultar_parques
+      - action: action_mostrar_parques
+      - intent: elegir_parque
+      - action: action_mostrar_parque
+
+  - story: Catálogo general y luego los parques
+    steps:
+      - intent: consultar_productos
+      - action: action_mostrar_catalogo
+      - intent: consultar_parques
+      - action: action_mostrar_parques
+      - intent: elegir_parque
+      - action: action_mostrar_parque
+
   - story: Saludo y derivación a un asesor
     steps:
       - intent: saludar

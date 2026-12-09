@@ -2,10 +2,7 @@
 // Las fuentes estándar de PDF solo cubren Latin-1: nada de símbolos fuera de ese rango (como ″).
 const PDFDocument = require('pdfkit');
 const { formatearDecimal, formatearM2, formatearFecha, formatearFechaHora, formatearTelefono, nombreMadera } = require('../../utils/formato');
-
-const COLOR = { primario: '#4E342E', acento: '#2E7D32', crema: '#F5EEDC', texto: '#292524', tenue: '#78716C', linea: '#D6D3D1' };
-// El mismo logo del panel (frontend/public/favicon.svg), en una caja de 32 × 32.
-const LOGO = 'M8 23V9h3l5 7 5-7h3v14h-3v-9l-5 7-5-7v9z';
+const { COLOR, dibujarMarca } = require('../../utils/pdfMarca');
 
 const X = 50;
 const ANCHO = 512; // carta (612 pt) menos márgenes de 50
@@ -19,11 +16,11 @@ const COL = [
 
 const bs = (texto) => formatearDecimal(texto, 2);
 
+// Los parques del catálogo tienen precio fijo; los portones se cotizan por m².
+const esParque = (pedido) => !pedido.producto.tipo_porton;
+
 function encabezado(doc, pedido) {
-  doc.roundedRect(X, 50, 44, 44, 8).fill(COLOR.primario);
-  doc.save().translate(X, 50).scale(44 / 32).path(LOGO).fill(COLOR.crema).restore();
-  doc.fillColor(COLOR.primario).font('Helvetica-Bold').fontSize(20).text('MACHOBOL', X + 56, 54);
-  doc.fillColor(COLOR.tenue).font('Helvetica').fontSize(9).text('Portones y parques infantiles de madera', X + 56, 78);
+  dibujarMarca(doc, X, 50);
 
   doc.fillColor(COLOR.primario).font('Helvetica-Bold').fontSize(16).text('PROFORMA', X, 50, { width: ANCHO, align: 'right' });
   doc.fillColor(COLOR.texto).font('Helvetica').fontSize(10);
@@ -61,13 +58,19 @@ function fila(doc, y, celdas, { negrita = false, fondo = null, color = COLOR.tex
 
 function detalle(doc, pedido, y) {
   y = fila(doc, y, ['Descripción', 'Cantidad', 'Precio unit. (Bs)', 'Importe (Bs)'], { negrita: true, fondo: COLOR.crema, color: COLOR.primario });
-  const madera = pedido.madera ? `\nMadera: ${nombreMadera(pedido.madera, { pulgadas: ' pulg.' })}` : '';
-  y = fila(doc, y, [
-    `${pedido.producto.nombre} de madera, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m de alto${madera}`,
-    `${formatearM2(pedido.area_m2)} m²`,
-    `${bs(pedido.precio_m2)} / m²`,
-    bs(pedido.subtotal_base),
-  ]);
+  if (esParque(pedido)) {
+    // Parque del catálogo: precio fijo por unidad, sin medidas.
+    const linea = pedido.producto.linea ? ` (${pedido.producto.linea})` : '';
+    y = fila(doc, y, [`${pedido.producto.nombre} de madera${linea}`, '1', bs(pedido.subtotal_base), bs(pedido.subtotal_base)]);
+  } else {
+    const madera = pedido.madera ? `\nMadera: ${nombreMadera(pedido.madera, { pulgadas: ' pulg.' })}` : '';
+    y = fila(doc, y, [
+      `${pedido.producto.nombre} de madera, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m de alto${madera}`,
+      `${formatearM2(pedido.area_m2)} m²`,
+      `${bs(pedido.precio_m2)} / m²`,
+      bs(pedido.subtotal_base),
+    ]);
+  }
   for (const adicional of pedido.adicionales) {
     doc.moveTo(X, y).lineTo(X + ANCHO, y).lineWidth(0.5).strokeColor(COLOR.linea).stroke();
     y = fila(doc, y, [adicional.nombre, '1', bs(adicional.precio), bs(adicional.precio)]);
@@ -77,12 +80,12 @@ function detalle(doc, pedido, y) {
 }
 
 /**
- * El total de la cotización es un precio referencial (suma exacta del portón y sus accesorios). Si el Admin ya registró
+ * El total de la cotización es un precio referencial (suma exacta del portón y sus accesorios, o el precio del parque). Si el Admin ya registró
  * el precio acordado con el cliente, se muestra ese.
  */
 function totales(doc, pedido, y) {
   const lineas = [
-    ['Subtotal del portón', bs(pedido.subtotal_base)],
+    [esParque(pedido) ? 'Subtotal del parque' : 'Subtotal del portón', bs(pedido.subtotal_base)],
     ...(Number(pedido.total_adicionales) > 0 ? [['Accesorios', bs(pedido.total_adicionales)]] : []),
     ...(pedido.precio_acordado ? [['Total referencial de la cotización', bs(pedido.total_exacto)]] : []),
   ];
@@ -105,10 +108,16 @@ function condiciones(doc, pedido, negocio, y) {
     `Precios en bolivianos (Bs). Es un precio referencial, válido hasta el ${formatearFecha(pedido.valido_hasta)}: el precio final se acuerda con el asesor.`,
     `Para iniciar la fabricación se requiere un anticipo del ${anticipo}; el saldo se paga al momento de la instalación.`,
     `Formas de pago: ${negocio.formas_pago}.`,
-    `Tiempo de fabricación: ${negocio.tiempo_fabricacion.charAt(0).toLowerCase()}${negocio.tiempo_fabricacion.slice(1)}, en 11 etapas, desde el aserradero hasta la instalación.`,
-    pedido.fuera_ciudad
-      ? 'Instalación fuera de la ciudad (a 45 minutos o más): el costo del traslado se acuerda con el asesor.'
-      : 'Instalación dentro de la ciudad.',
+    // El tiempo de Configuración es el de un portón; el de cada parque depende del modelo.
+    esParque(pedido)
+      ? 'Tiempo de fabricación: se confirma con el asesor según el modelo, en 11 etapas, desde el aserradero hasta la instalación.'
+      : `Tiempo de fabricación: ${negocio.tiempo_fabricacion.charAt(0).toLowerCase()}${negocio.tiempo_fabricacion.slice(1)}, en 11 etapas, desde el aserradero hasta la instalación.`,
+    // Al cotizar un parque el bot no pregunta dónde se instala: lo define la reunión.
+    esParque(pedido)
+      ? 'Lugar de instalación: se acuerda con el asesor (fuera de la ciudad, a 45 minutos o más, el traslado tiene un costo adicional).'
+      : pedido.fuera_ciudad
+        ? 'Instalación fuera de la ciudad (a 45 minutos o más): el costo del traslado se acuerda con el asesor.'
+        : 'Instalación dentro de la ciudad.',
   ];
   doc.fillColor(COLOR.primario).font('Helvetica-Bold').fontSize(10).text('Condiciones', X, y);
   doc.fillColor(COLOR.texto).font('Helvetica').fontSize(9).list(lineas, X, y + 16, { bulletRadius: 1.5, textIndent: 10, width: ANCHO });
@@ -127,7 +136,7 @@ function generarProforma(pedido, negocio) {
     const doc = new PDFDocument({
       size: 'LETTER',
       margin: X,
-      info: { Title: `Proforma ${pedido.codigo}`, Author: 'MACHOBOL', Subject: 'Cotización de portón de madera' },
+      info: { Title: `Proforma ${pedido.codigo}`, Author: 'MACHOBOL', Subject: esParque(pedido) ? 'Cotización de parque infantil de madera' : 'Cotización de portón de madera' },
     });
     const partes = [];
     doc.on('data', (parte) => partes.push(parte));

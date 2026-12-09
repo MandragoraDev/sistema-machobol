@@ -39,6 +39,7 @@ async function tablero() {
       fase: p.fase ? { orden: p.fase, nombre: p.fase_nombre } : null,
       cliente: { nombre: p.cliente, wa_id: p.wa_id },
       porton: {
+        producto: p.producto,
         tipo_porton: p.tipo_porton,
         madera: p.madera_especie ? nombreMadera({ especie: p.madera_especie, espesor_pulg: p.madera_espesor_pulg }) : null,
         ancho_m: p.ancho_m,

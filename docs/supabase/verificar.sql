@@ -10,9 +10,9 @@
 
 WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
   VALUES
-    (1, 'Tablas en el esquema public', 17,
+    (1, 'Tablas en el esquema public', 18,
         (SELECT count(*) FROM pg_tables WHERE schemaname = 'public')),
-    (2, 'Tablas protegidas con RLS', 17,
+    (2, 'Tablas protegidas con RLS', 18,
         (SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND rowsecurity)),
     (3, 'Permisos de la API pública (anon / authenticated)', 0,
         (SELECT count(*)
@@ -21,7 +21,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          CROSS JOIN LATERAL aclexplode(c.relacl) a
          WHERE n.nspname = 'public' AND c.relkind = 'r'
            AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated')))),
-    (4, 'Migraciones registradas', 9,
+    (4, 'Migraciones registradas', 11,
         (SELECT count(*) FROM public.pgmigrations)),
     (5, 'Tipos enumerados', 8,
         (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -34,7 +34,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND NOT t.tgisinternal)),
     (8,  'Categorías',                  2, (SELECT count(*) FROM public.categorias_producto)),
-    (9,  'Productos (portones)',        2, (SELECT count(*) FROM public.productos)),
+    (9,  'Productos (2 portones y 8 parques)', 10, (SELECT count(*) FROM public.productos)),
     (10, 'Maderas',                     1, (SELECT count(*) FROM public.inventario_madera)),
     (11, 'Precios por madera',          2, (SELECT count(*) FROM public.precios_porton)),
     (12, 'Accesorios',                  3, (SELECT count(*) FROM public.accesorios)),

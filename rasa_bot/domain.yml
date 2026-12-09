@@ -14,6 +14,9 @@ intents:
   - consultar_estado_pedido
   - hablar_con_asesor
   - consultar_informacion
+  - consultar_parques
+  - elegir_parque
+  - cotizar_parque
 
 entities:
   - tipo_porton
@@ -22,6 +25,8 @@ entities:
   - alto
   - accesorio
   - codigo_pedido
+  # Modelo de parque: el código que envían los botones ("MINI_KINDER") o el nombre que escribe el cliente.
+  - parque
 
 # Los slots de la cotización no influyen en la predicción de acciones: el formulario decide qué preguntar.
 # Las entidades se toman en cualquier momento (un cliente puede dar tipo y medidas en el primer mensaje),
@@ -107,7 +112,14 @@ slots:
           - active_loop: formulario_cotizacion
             requested_slot: fuera_ciudad
       - type: custom
-  # Código del pedido recién cotizado (lo fija action_cotizar).
+  # Último parque que el cliente vio (lo fija action_mostrar_parque): "quiero cotizar este parque" se refiere a él.
+  parque:
+    type: text
+    influence_conversation: false
+    mappings:
+      - type: from_entity
+        entity: parque
+  # Código del pedido recién cotizado (lo fija action_cotizar o action_cotizar_parque).
   pedido_codigo:
     type: text
     influence_conversation: false
@@ -170,6 +182,10 @@ actions:
   - action_informar_negocio
   - action_consultar_estado_pedido
   - action_derivar_asesor
+  - action_mostrar_parques
+  - action_mostrar_parque
+  - action_cotizar_parque
+  - action_registrar_no_entendido
 
 # Trato de "usted". En WhatsApp, *texto* se muestra en negrita.
 # Los títulos de botón tienen como máximo 20 caracteres (límite de WhatsApp).
@@ -179,8 +195,8 @@ responses:
       buttons:
         - title: "Cotizar portón"
           payload: "/cotizar_porton"
-        - title: "Ver productos"
-          payload: "/consultar_productos"
+        - title: "Ver parques"
+          payload: "/consultar_parques"
         - title: "Hablar con asesor"
           payload: "/hablar_con_asesor"
 
@@ -189,8 +205,8 @@ responses:
       buttons:
         - title: "Cotizar portón"
           payload: "/cotizar_porton"
-        - title: "Ver productos"
-          payload: "/consultar_productos"
+        - title: "Ver parques"
+          payload: "/consultar_parques"
         - title: "Hablar con asesor"
           payload: "/hablar_con_asesor"
 
@@ -198,12 +214,12 @@ responses:
     - text: "¡Gracias por escribir a MACHOBOL! Aquí estaré cuando me necesite."
 
   utter_no_entendi:
-    - text: "Disculpe, no le entendí. Puedo cotizarle un portón, mostrarle nuestros productos o comunicarle con un asesor."
+    - text: "Disculpe, no le entendí. Puedo cotizarle un portón, mostrarle nuestros parques infantiles o comunicarle con un asesor."
       buttons:
         - title: "Cotizar portón"
           payload: "/cotizar_porton"
-        - title: "Ver productos"
-          payload: "/consultar_productos"
+        - title: "Ver parques"
+          payload: "/consultar_parques"
         - title: "Hablar con asesor"
           payload: "/hablar_con_asesor"
 

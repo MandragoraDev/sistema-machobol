@@ -9,6 +9,11 @@ describe('Descripción del pedido para los avisos al encargado', () => {
     expect(describirPedido({ ...base, adicionales: [] })).toBe('Portón Corredizo de 4,00 × 2,20 m en Cedro 1″');
   });
 
+  it('un parque del catálogo se describe por su nombre (no tiene medidas ni madera)', () => {
+    const parque = { producto: 'Parque Mini Kinder', ancho_m: null, alto_m: null, madera_especie: null, adicionales: [], fuera_ciudad: false };
+    expect(describirPedido(parque)).toBe('Parque Mini Kinder');
+  });
+
   it('agrega los accesorios (no los recargos) y si es fuera de la ciudad', () => {
     const adicionales = [
       { nombre: 'Motor corredizo', tipo_adicional: 'ACCESORIO' },

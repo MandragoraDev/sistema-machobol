@@ -22,6 +22,25 @@ rules:
       - intent: hablar_con_asesor
       - action: action_derivar_asesor
 
+  # --- Parques infantiles: catálogo con fotos y precio fijo --------------------------------
+  - rule: Mostrar los parques
+    steps:
+      - intent: consultar_parques
+      - action: action_mostrar_parques
+
+  - rule: Mostrar un parque
+    steps:
+      - intent: elegir_parque
+      - action: action_mostrar_parque
+
+  # Igual que con un portón: tras la cotización, "¿Agendamos una reunión con un asesor?".
+  - rule: Cotizar un parque
+    steps:
+      - intent: cotizar_parque
+      - action: action_cotizar_parque
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
   - rule: Estado del pedido
     steps:
       - intent: consultar_estado_pedido
@@ -33,9 +52,11 @@ rules:
       - intent: consultar_informacion
       - action: action_informar_negocio
 
+  # Cada mensaje no entendido queda registrado (frase e intenciones más probables) para reentrenar el NLU.
   - rule: Mensaje no entendido
     steps:
       - intent: nlu_fallback
+      - action: action_registrar_no_entendido
       - action: utter_no_entendi
 
   - rule: Sí fuera de contexto
@@ -110,6 +131,7 @@ rules:
       - active_loop: formulario_cotizacion
     steps:
       - intent: nlu_fallback
+      - action: action_registrar_no_entendido
       - action: utter_no_entendi_formulario
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
@@ -186,6 +208,38 @@ rules:
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
+  # Ver los parques no interrumpe la cotización del portón; elegir o cotizar uno sí (el cliente cambió de producto).
+  - rule: Parques durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: consultar_parques
+      - action: action_mostrar_parques
+      - action: formulario_cotizacion
+      - active_loop: formulario_cotizacion
+
+  - rule: Elegir un parque durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: elegir_parque
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: action_reiniciar_cotizacion
+      - action: action_mostrar_parque
+
+  - rule: Cotizar un parque durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: cotizar_parque
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: action_reiniciar_cotizacion
+      - action: action_cotizar_parque
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
   - rule: Estado del pedido durante la cotización
     condition:
       - active_loop: formulario_cotizacion
@@ -240,6 +294,7 @@ rules:
       - active_loop: formulario_confirmar_pedido
     steps:
       - intent: nlu_fallback
+      - action: action_registrar_no_entendido
       - action: utter_no_entendi_formulario
       - action: formulario_confirmar_pedido
       - active_loop: formulario_confirmar_pedido
@@ -295,6 +350,38 @@ rules:
     steps:
       - intent: consultar_productos
       - action: action_mostrar_catalogo
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
+  - rule: Parques durante la confirmación
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: consultar_parques
+      - action: action_mostrar_parques
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
+  # La cotización anterior queda guardada (el cliente puede pedir la reunión después).
+  - rule: Elegir un parque en lugar de confirmar
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: elegir_parque
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: action_reiniciar_cotizacion
+      - action: action_mostrar_parque
+
+  - rule: Cotizar un parque en lugar de confirmar
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: cotizar_parque
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: action_reiniciar_cotizacion
+      - action: action_cotizar_parque
       - action: formulario_confirmar_pedido
       - active_loop: formulario_confirmar_pedido
 

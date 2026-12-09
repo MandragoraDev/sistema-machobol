@@ -48,4 +48,15 @@ async function accesoriosActivosPorCodigo(codigos) {
   return rows;
 }
 
-module.exports = { productoPorTipo, maderaConPrecio, maderasConPrecio, accesoriosActivosPorCodigo };
+/** Parque activo del catálogo (precio fijo) por su código, o null. */
+async function parquePorCodigo(codigo) {
+  const { rows } = await query(
+    `SELECT id, codigo, nombre, linea, precio_fijo
+     FROM productos
+     WHERE activo AND modo_precio = 'FIJO' AND codigo = $1`,
+    [codigo],
+  );
+  return rows[0] || null;
+}
+
+module.exports = { productoPorTipo, parquePorCodigo, maderaConPrecio, maderasConPrecio, accesoriosActivosPorCodigo };

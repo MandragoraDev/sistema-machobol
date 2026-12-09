@@ -1,6 +1,7 @@
 const AppError = require('../../utils/AppError');
 const { nombreMadera } = require('../../utils/formato');
 const catalogoRepository = require('../catalogo/catalogo.repository');
+const catalogoService = require('../catalogo/catalogo.service');
 const clientesRepository = require('../clientes/clientes.repository');
 const cotizadorService = require('../cotizador/cotizador.service');
 const configuracionService = require('../configuracion/configuracion.service');
@@ -8,10 +9,11 @@ const pedidosRepository = require('../pedidos/pedidos.repository');
 const pedidosService = require('../pedidos/pedidos.service');
 const { aEntero, aTexto } = require('../cotizador/cotizador.calculo');
 const ventasService = require('../ventas/ventas.service');
+const whatsappRepository = require('../whatsapp/whatsapp.repository');
 
 /**
- * Catálogo vigente para el bot: productos activos por categoría (los portones, con su precio por m² en cada madera)
- * y accesorios y recargos.
+ * Catálogo vigente para el bot: productos activos por categoría (los portones, con su precio por m² en cada madera;
+ * los parques, con su precio fijo, su gama y los enlaces públicos de sus fotos) y accesorios y recargos.
  */
 async function catalogo() {
   const [categorias, productos, precios, accesorios] = await Promise.all([
@@ -23,8 +25,9 @@ async function catalogo() {
   return {
     categorias: categorias.map((c) => ({
       nombre: c.nombre,
-      productos: productos.filter((p) => p.categoria_id === c.id).map(({ id, categoria_id, ...p }) => ({
+      productos: productos.filter((p) => p.categoria_id === c.id).map(({ id, categoria_id, fotos, ...p }) => ({
         ...p,
+        fotos: fotos.map(catalogoService.urlFoto),
         precios: precios
           .filter((precio) => precio.producto_id === id)
           .map((precio) => ({ madera_id: precio.madera_id, madera: nombreMadera(precio), precio_m2: precio.precio_m2 })),
@@ -41,6 +44,15 @@ async function cotizar({ wa_id, ...solicitud }) {
     throw new AppError(404, 'El cliente no está registrado.');
   }
   return pedidosService.crearPedido(solicitud, { clienteId: cliente.id, canal: 'WHATSAPP' });
+}
+
+/** Cotiza un parque del catálogo (precio fijo) y deja el pedido COTIZADO a nombre del cliente que escribe. */
+async function cotizarParque({ wa_id, parque }) {
+  const cliente = await clientesRepository.buscarPorWaId(wa_id);
+  if (!cliente) {
+    throw new AppError(404, 'El cliente no está registrado.');
+  }
+  return pedidosService.crearPedidoParque(parque, { clienteId: cliente.id, canal: 'WHATSAPP' });
 }
 
 /** Maderas que el bot puede ofrecer para ese tipo de portón (y si alcanza el stock, cuando ya conoce las medidas). */
@@ -82,4 +94,18 @@ function solicitarAsesor(datos) {
   return ventasService.solicitarAsesor(datos);
 }
 
-module.exports = { catalogo, cotizar, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor };
+/**
+ * El asistente no entendió un mensaje (nlu_fallback): se guarda la frase con las intenciones que el modelo consideró
+ * más probables, para reentrenarlo con frases reales y medir cuántos mensajes no se entienden.
+ */
+async function registrarNoEntendido({ wa_id, texto, intenciones, formulario }) {
+  const cliente = await clientesRepository.buscarPorWaId(wa_id);
+  if (!cliente) {
+    throw new AppError(404, 'El cliente no está registrado.');
+  }
+  return { id: await whatsappRepository.registrarNoEntendido({ clienteId: cliente.id, texto, intenciones, formulario }) };
+}
+
+module.exports = {
+  catalogo, cotizar, cotizarParque, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor, registrarNoEntendido,
+};

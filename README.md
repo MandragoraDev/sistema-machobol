@@ -1,6 +1,7 @@
 # Sistema Web Integral y Asistente Virtual — MACHOBOL
 
-Ventas por WhatsApp, cotización paramétrica de portones, inventario de madera en m² y seguimiento de producción en 11 fases.
+Ventas por WhatsApp, cotización paramétrica de portones, catálogo de parques infantiles con fotos, inventario de madera
+en m² y seguimiento de producción en 11 fases.
 El plan completo, las reglas de negocio y el modelo de datos están en [PLAN_MACHOBOL.md](PLAN_MACHOBOL.md).
 
 | Carpeta | Contenido |
@@ -142,6 +143,13 @@ npm run whatsapp:simular -- --firma-invalida "hola"       # la API responde 401
 
 Mientras el túnel está abierto, toda la API es accesible desde internet: ciérralo (Ctrl+C) al terminar de probar.
 
+**Reentrenar con conversaciones reales.** El procedimiento está en [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
+- Ninguna frase entra al entrenamiento sin aprobación: se exportan las no entendidas (`npm run indicadores`), se
+  propone una intención para cada una y el responsable las aprueba.
+- `scripts/agregar_ejemplos.py` agrega a `data/nlu.yml` solo las aprobadas.
+- `scripts/resumen_validacion.py` comprueba que la validación cruzada de 5 particiones dé un F1 ponderado de
+  intenciones de al menos 0,85.
+
 ### 4. Venta: cotización, reunión, pagos y producción
 
 El bot **nunca cobra**. Responde consultas (ubicación, horario, formas de pago, tiempo de fabricación, cobertura) con
@@ -157,21 +165,28 @@ En el panel, **Ventas** lista las cotizaciones y las reuniones por agendar. En l
    transacción ACID (`SELECT … FOR UPDATE`). Si no alcanza, el pedido queda en revisión de stock y se avisa al encargado.
    Si en la reunión se acordó otro anticipo, puede iniciarla igual escribiendo el motivo, que queda en el historial.
 4. El **saldo** se paga al instalar: la instalación no se cierra mientras quede saldo por registrar.
+5. Antes de la producción, el Admin puede **anular el pedido** con un motivo (botón «Anular pedido» de la ficha): pasa a
+   Cancelado y el motivo queda en el historial. Con pagos vigentes no se puede: primero se anulan los pagos. Los
+   anulados se ven en Ventas con el filtro «Anulados».
 
 | Endpoint | Quién | Qué hace |
 |---|---|---|
 | `POST /api/cotizaciones/calcular` | Admin, Ventas | Desglose sin guardar nada |
 | `GET /api/cotizaciones/maderas` | Admin, Ventas | Maderas con precio para un tipo de portón (y si alcanza el stock) |
 | `PUT /api/catalogo/precios/:maderaId` | Admin | Precio por m² de una madera para cada tipo de portón |
+| `GET /api/catalogo/parques` · `PUT /api/catalogo/parques/:id` | Todos · Admin | Catálogo de parques con fotos · precio, descripción y si se ofrece |
 | `POST /api/pedidos` | Admin, Ventas | Cotiza y crea el pedido `COTIZADO` |
 | `GET /api/pedidos/:codigo` · `/proforma` | Todos · Admin, Ventas | Detalle del pedido · proforma en PDF |
-| `GET /api/ventas/pedidos` · `/resumen` | Admin, Ventas | Pedidos en etapa de venta · contadores del Dashboard |
+| `GET /api/ventas/pedidos` · `/resumen` | Admin, Ventas | Pedidos en etapa de venta (`?estado=CANCELADO`: los anulados) · contadores del Dashboard |
 | `PATCH /api/ventas/pedidos/:codigo/reunion` | Admin, Ventas | Fecha y hora de la reunión |
 | `PATCH /api/ventas/pedidos/:codigo/precio` | Admin | Precio final acordado, con motivo |
 | `POST /api/ventas/pedidos/:codigo/iniciar-produccion` | Admin | Descuenta la madera y pasa a la fase 1. Sin el anticipo cubierto exige `{ motivo }` |
+| `POST /api/ventas/pedidos/:codigo/anular` | Admin | Anula el pedido antes de la producción: `{ motivo, desde: { estado } }` (el estado que se veía en la ficha) |
 | `POST /api/pagos` · `/api/pagos/:id/anular` | Admin | Registra un pago recibido · lo anula con motivo |
 | `GET` · `PUT /api/configuracion` | Todos · Admin | Datos del negocio que responde el bot y WhatsApp del encargado |
-| `/api/internal/*` (`catalogo`, `maderas`, `cotizaciones`, `negocio`, `pedidos/estado`, `pedidos/:codigo/reunion`) | Rasa (`X-Service-Token`) | Lo mismo, para el asistente |
+| `GET /api/reportes/:tipo?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` | Admin | Reporte de `cobros`, `pedidos` o `madera` en el rango (hora de Bolivia): filas, totales y cómo se calcula |
+| `GET /api/reportes/:tipo/csv` · `/pdf` | Admin | El mismo reporte en CSV para Excel en español (UTF-8 con BOM, `;`, coma decimal) o en PDF |
+| `/api/internal/*` (`catalogo`, `maderas`, `cotizaciones`, `cotizaciones/parque`, `negocio`, `pedidos/estado`, `pedidos/:codigo/reunion`, `asesor`, `no-entendidos`) | Rasa (`X-Service-Token`) | Lo mismo, para el asistente |
 
 **Simular una venta por WhatsApp** (API, Rasa y acciones levantados): `npm run whatsapp:simular`, escribe "quiero un
 portón corredizo de 4 por 2,20" y sigue al bot hasta la cotización (la proforma queda en `backend/tmp/whatsapp-simulado/`).
@@ -190,6 +205,21 @@ npm run pruebas:rendimiento     # tiempos de respuesta de los endpoints principa
 ```
 
 Las pruebas de aceptación (UAT) y la medición de tiempos se describen en [docs/UAT_MACHOBOL.md](docs/UAT_MACHOBOL.md).
+
+## Catálogo de parques infantiles
+
+- **Precios, descripción y si se ofrece:** los cambia el Admin en el panel, en **Parques infantiles**. Un parque
+  inactivo deja de aparecer en WhatsApp; las cotizaciones ya hechas conservan su precio.
+- **Fotos:** están en [frontend/public/parques/](frontend/public/parques/) (`<modelo>-1.jpg`, `-2.jpg`…) y se publican
+  junto con el panel. Usa copias livianas (1.280 px como máximo y sin metadatos de ubicación).
+  - La primera foto va en la tarjeta del parque, junto con sus botones; el bot envía hasta 3 fotos por parque.
+  - Las rutas de las fotos de cada parque están en `productos.fotos` (las carga el seed).
+- **En WhatsApp**, el cliente pulsa "Ver parques", elige un modelo, ve sus fotos y lo cotiza. La cotización sigue el
+  mismo camino que un portón: proforma en PDF y solicitud de reunión con un asesor.
+- **Enlaces de las fotos:** Meta descarga las fotos desde `URL_PUBLICA`. En producción es `https://<dominio>`, ya
+  configurado en `deploy/docker-compose.yml`. En el equipo local los enlaces apuntan a `localhost` y solo los muestra el
+  simulador.
+- **Fuera del catálogo:** los parques con accesorios de fibra y los miradores los cotiza un asesor.
 
 ## Producción (servidor en AWS Ohio)
 
@@ -210,7 +240,8 @@ ssh ubuntu@IP 'bash -s' < deploy/preparar-servidor.sh   # Docker, memoria de int
 ```
 
 **Cada despliegue** (desde la raíz del repositorio, en Git Bash): primero `npm run db:migrate` en `backend` si hay
-migraciones nuevas, y luego
+migraciones nuevas (y `npm run db:seed` si se agregaron datos base, como los parques del catálogo: no toca lo que el
+Admin ya editó), y luego
 
 ```bash
 deploy/subir.sh ubuntu@IP ruta/a/la/llave.pem   # sube el último commit y el modelo de Rasa, y levanta todo
@@ -240,4 +271,6 @@ El script conserva la versión anterior en `/opt/machobol/anterior` e imprime c�
 | `npm run whatsapp:plantillas` | Crea en Meta las plantillas de los avisos (o muestra su estado si ya existen). Fuera de las 24 h desde el último mensaje del cliente, WhatsApp solo deja enviar plantillas aprobadas. Necesita `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_BUSINESS_ACCOUNT_ID` |
 | `npm run demo:pedidos` | Crea pedidos de demostración en venta y en producción (consume madera; no se pueden borrar) |
 | `npm run pruebas:rendimiento` | Mide los tiempos de respuesta de los endpoints principales y guarda un informe (ver docs/UAT) |
+| `npm run pruebas:estres -- --base-pruebas` | Estrés (conexiones por niveles hasta el punto de quiebre) y resistencia (5 min sostenidos) contra salud, cálculo de cotización y webhook de WhatsApp. Levanta su propia API con una base **local** (se niega a correr contra otra), WhatsApp simulado y sin Rasa. `--rapido` para una prueba corta (ver docs/UAT) |
+| `npm run indicadores -- --desde AAAA-MM-DD --hasta AAAA-MM-DD` | Indicadores de la tesis con los datos reales: tiempo de respuesta del agente (I2, Tabla 3), tiempo de cotización, quiebres de stock y trazabilidad completa (I1, I2 e I3, Tabla 4), en Markdown con la definición de cada uno, y un CSV con los mensajes que el asistente no entendió. **Solo lectura** (una transacción `READ ONLY`): se puede correr contra Supabase. Los archivos quedan en `backend/pruebas/resultados` (fuera de git) |
 | `npm run tunel` | Abre un túnel HTTPS público hacia la API con cloudflared, para el webhook de Meta |

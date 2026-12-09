@@ -7,6 +7,7 @@ const TONOS = {
   EN_PRODUCCION: 'primario',
   EN_RUTA: 'alerta',
   ENTREGADO: 'exito',
+  CANCELADO: 'neutro',
 };
 
 export default function EstadoPedido({ estado, nombre }) {

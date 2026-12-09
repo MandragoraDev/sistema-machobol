@@ -44,6 +44,8 @@ services:
       RASA_URL: http://rasa:5005
       TRUST_PROXY: "1"
       CORS_ORIGIN: https://${DOMINIO}
+      # Enlaces a las fotos de los parques que el bot envía por WhatsApp (las sirve Caddy junto al panel).
+      URL_PUBLICA: https://${DOMINIO}
     <<: *registros
 
   rasa:

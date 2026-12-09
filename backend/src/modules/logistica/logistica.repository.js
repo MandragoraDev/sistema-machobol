@@ -12,7 +12,7 @@ async function fases() {
 async function tablero() {
   const { rows } = await query(
     `SELECT p.codigo, e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase, f.nombre AS fase_nombre,
-            c.nombre AS cliente, c.wa_id, pr.tipo_porton, m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg,
+            c.nombre AS cliente, c.wa_id, pr.nombre AS producto, pr.tipo_porton, m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg,
             p.ancho_m, p.alto_m, p.total_final, to_char(p.fecha_instalacion, 'YYYY-MM-DD') AS fecha_instalacion,
             (SELECT min(pg.creado_en) FROM pagos pg WHERE pg.pedido_id = p.id AND pg.anulado_en IS NULL) AS pagado_en,
             ultimo.creado_en AS en_etapa_desde

@@ -6,8 +6,10 @@ import { ETIQUETA_ROL } from '../utils/formato.js';
 const NAVEGACION = [
   { ruta: '/dashboard', nombre: 'Dashboard' },
   { ruta: '/ventas', nombre: 'Ventas', roles: ['ADMIN', 'VENTAS'] },
+  { ruta: '/parques', nombre: 'Parques infantiles' },
   { ruta: '/logistica', nombre: 'Logística y trazabilidad' },
   { ruta: '/inventario', nombre: 'Inventario de madera' },
+  { ruta: '/reportes', nombre: 'Reportes', roles: ['ADMIN'] },
   { ruta: '/usuarios', nombre: 'Usuarios', roles: ['ADMIN'] },
   { ruta: '/configuracion', nombre: 'Configuración', roles: ['ADMIN'] },
 ];

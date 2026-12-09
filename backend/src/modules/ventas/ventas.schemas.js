@@ -1,8 +1,9 @@
 const { z, decimal } = require('../../utils/validar');
 const { ESTADOS_VENTA } = require('./ventas.repository');
 
+// Sin estado: las etapas de venta. CANCELADO muestra los pedidos anulados.
 const filtro = z.object({
-  estado: z.enum(ESTADOS_VENTA).optional(),
+  estado: z.enum([...ESTADOS_VENTA, 'CANCELADO']).optional(),
 });
 
 // Fecha y hora de la reunión (ISO 8601, con zona horaria; el panel envía la hora de Bolivia).
@@ -24,4 +25,10 @@ const inicioProduccion = z.object({
   motivo: z.string().trim().min(5, 'Explica por qué se inicia sin el anticipo completo (mínimo 5 caracteres)').max(500).optional(),
 });
 
-module.exports = { filtro, reunion, precio, solicitudReunion, inicioProduccion };
+// Anular un pedido (solo Admin). `desde` es el estado que se veía en la ficha: si cambió entretanto, se rechaza.
+const anulacion = z.object({
+  motivo: z.string({ error: 'Explica por qué se anula el pedido' }).trim().min(5, 'Explica por qué se anula el pedido (mínimo 5 caracteres)').max(500),
+  desde: z.object({ estado: z.string().regex(/^[A-Z_]{3,30}$/, 'Estado inválido') }, { error: 'Falta el estado que se veía en la ficha' }),
+});
+
+module.exports = { filtro, reunion, precio, solicitudReunion, inicioProduccion, anulacion };

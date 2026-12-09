@@ -10,6 +10,10 @@ async function cotizar(req, res) {
   res.status(201).json(await internalService.cotizar(validar(esquemas.cotizacion, req.body)));
 }
 
+async function cotizarParque(req, res) {
+  res.status(201).json(await internalService.cotizarParque(validar(esquemas.cotizacionParque, req.body)));
+}
+
 async function maderas(req, res) {
   res.json(await internalService.maderas(validar(esquemas.consultaMaderas, req.query)));
 }
@@ -31,4 +35,10 @@ async function solicitarAsesor(req, res) {
   res.json(await internalService.solicitarAsesor(validar(esquemas.asesor, req.body)));
 }
 
-module.exports = { catalogo, cotizar, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor };
+async function registrarNoEntendido(req, res) {
+  res.status(201).json(await internalService.registrarNoEntendido(validar(esquemas.noEntendido, req.body)));
+}
+
+module.exports = {
+  catalogo, cotizar, cotizarParque, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor, registrarNoEntendido,
+};

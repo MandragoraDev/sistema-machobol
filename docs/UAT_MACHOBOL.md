@@ -5,26 +5,42 @@ Cada caso tiene pasos y un resultado esperado; quien prueba marca **✔** o **�
 
 ## 1. Preparar el entorno
 
-1. Servicios levantados (ver [README](../README.md)): API (`backend`, `npm run dev`), panel (`frontend`, `npm run dev`),
-   y para los casos del asistente, Rasa y el servidor de acciones (`rasa_bot`).
-2. Base de datos al día: `npm run db:migrate` en `backend`.
-3. Usuarios: el Admin del seed, y desde **Usuarios** una cuenta de **Taller** y otra de **Ventas**.
-4. Madera con precio y stock: en **Inventario → Editar madera**, precio por m² y una troca registrada.
-5. Pedidos de demostración: `npm run demo:pedidos` en `backend` crea 2 en etapa de venta y 4 con anticipo, en distintas
-   etapas (consume madera de verdad y no se pueden borrar: el historial es inmutable).
-6. En **Configuración**, el WhatsApp del encargado (para ver los avisos). En modo simulado quedan en el log de la API.
+La validación del Sprint 7 (del 14 al 23 de diciembre) se hace sobre el **sistema desplegado**: el panel en
+<https://machobol.duckdns.org> y el asistente en el WhatsApp del negocio.
+
+1. **Versión:** el servidor tiene la última versión desplegada. Anota en el registro (sección 4) el commit que muestra
+   `cat /opt/machobol/actual/VERSION` en el servidor.
+2. **Base de datos al día:** migraciones y datos base aplicados en Supabase (`npm run db:migrate` y `npm run db:seed` en
+   `backend`, una vez por versión que traiga cambios de base).
+3. **Usuarios:** el Admin, y desde **Usuarios** una cuenta de **Taller** y otra de **Ventas** para el personal que prueba.
+4. **Madera con precio y stock:** en **Inventario → Editar madera**, el precio por m² y una troca registrada.
+5. **Configuración:** el WhatsApp del encargado, para recibir los avisos.
+6. **Clientes que prueban por WhatsApp:**
+   - Con el número de prueba de Meta, solo responden los números de la lista de destinatarios permitidos (máximo 5).
+     Agrega el de cada persona antes de que escriba.
+   - Con un número real del negocio no hay límite.
+7. **Datos de prueba:** los pedidos se crean conversando con el asistente, como lo haría un cliente. No se corre
+   `npm run demo:pedidos` contra Supabase: crea pedidos y consume madera, y el historial inmutable no deja borrarlos.
+   Al terminar la validación se limpian con `docs/supabase/limpiar-datos-de-prueba.sql`.
+
+**Variante local (desarrollo):**
+- Levanta los servicios como dice el [README](../README.md): API, panel y, para los casos del asistente, Rasa y el
+  servidor de acciones.
+- El panel queda en http://localhost:5173 y el chat se simula con `npm run whatsapp:simular` en `backend`. En modo
+  simulado, los avisos quedan en el log de la API.
+- Usa una base local: con `DATABASE_URL` apuntando a Supabase, el simulador y `demo:pedidos` escriben en producción.
 
 ## 2. Casos de prueba
 
 | ID | Módulo | Rol | Pasos | Resultado esperado | ✔ / ✘ | Observaciones |
 |---|---|---|---|---|---|---|
-| UAT-01 | Acceso | Todos | Abrir http://localhost:5173 sin sesión | Lleva al login; no se ve el menú | | |
+| UAT-01 | Acceso | Todos | Abrir https://machobol.duckdns.org sin sesión; luego, la misma dirección con http:// | Lleva al login con el candado de conexión segura; no se ve el menú; http:// redirige a https:// (local: http://localhost:5173) | | |
 | UAT-02 | Acceso | Admin | Entrar con una contraseña incorrecta | "Correo o contraseña incorrectos." y no entra | | |
 | UAT-03 | Acceso | Taller / Ventas | Entrar con cada cuenta | Cada rol ve su menú y su Dashboard; Ventas y Taller no ven **Usuarios** | | |
 | UAT-04 | Inventario | Admin / Taller | Registrar una troca de 10 piezas de 8″ × 10′ | Antes de guardar muestra 6,1935 m²; el stock sube eso mismo | | |
 | UAT-05 | Inventario | Admin | Ajuste que dejaría el stock en negativo | El sistema no lo permite y el stock no cambia | | |
 | UAT-06 | Catálogo | Admin | Editar una madera y fijar su precio de portón corredizo | La tabla muestra el precio; la madera se ofrece en el bot | | |
-| UAT-07 | Asistente | Cliente | `npm run whatsapp:simular` → "quiero un portón corredizo de 4 por 2,20" | El bot confirma 4,00 × 2,20 m (8,80 m²) | | |
+| UAT-07 | Asistente | Cliente | Desde un WhatsApp autorizado, escribir al número del negocio "quiero un portón corredizo de 4 por 2,20" | El asistente responde en segundos y confirma 4,00 × 2,20 m (8,80 m²) con botones para aceptar o corregir (local: `npm run whatsapp:simular`) | | |
 | UAT-08 | Asistente | Cliente | Continuar: elegir madera, accesorios y entrega | Cotización con **total referencial** de la madera elegida; llega la proforma PDF; nunca aparece un QR | | |
 | UAT-09 | Asistente | Cliente | Responder "sí" a agendar la reunión y dar un horario | "Registramos su solicitud de reunión…"; el pedido aparece en **Ventas** como reunión solicitada | | |
 | UAT-10 | Ventas | Ventas / Admin | Agendar la reunión en la ficha; luego, como Admin, registrar el precio acordado | El cliente recibe la fecha; el cambio de precio queda en el historial con el anterior | | |
@@ -32,6 +48,14 @@ Cada caso tiene pasos y un resultado esperado; quien prueba marca **✔** o **�
 | UAT-21 | Asistente | Cliente | Preguntar "¿dónde están?" y "¿aceptan cheque?" | Dirección con el mapa, y formas de pago con el anticipo; sin ningún cobro | | |
 | UAT-22 | Asistente | Cliente | Preguntar "¿cómo va mi pedido?" | Estado, etapa y saldo reales de sus pedidos (nunca los de otro cliente) | | |
 | UAT-23 | Pagos | Admin | Avanzar a **Entregado** un pedido con saldo; registrar el saldo y repetir | Con saldo no se cierra; con todo pagado queda entregado | | |
+| UAT-24 | Asistente | Cliente | Pulsar **Ver parques**, elegir un modelo y pulsar **Cotizar este parque** | Lista por gama con precios; llegan las fotos y la tarjeta del parque; luego la cotización con su proforma PDF y la pregunta por la reunión | | |
+| UAT-25 | Catálogo | Admin / Ventas | Abrir **Parques infantiles**; como Admin, cambiar un precio y desactivar un modelo | Ventas ve los parques sin poder editarlos; el modelo inactivo ya no aparece en WhatsApp; las cotizaciones anteriores conservan su precio | | |
+| UAT-26 | Anulación | Admin | En la ficha de un pedido en **Reunión agendada** y sin pagos, pulsar **Anular pedido**, escribir un motivo y confirmar | Pasa a **Cancelado**; la ficha dice quién lo anuló, cuándo y por qué; el historial lo registra; sale de la bandeja de Ventas y aparece con el filtro **Anulados**; el stock de madera no cambia | | |
+| UAT-27 | Anulación | Admin | Abrir el diálogo de **Anular pedido** e intentar confirmar sin motivo, o con menos de 5 caracteres | El botón del diálogo no se habilita y el pedido no cambia | | |
+| UAT-28 | Anulación | Admin | Intentar anular un pedido que tiene un pago registrado; anular ese pago con su motivo (sección Pagos) y repetir | Con el pago vigente, el diálogo avisa que primero hay que anular los pagos y no deja anular; después de anular el pago, el pedido se anula | | |
+| UAT-29 | Anulación | Admin | Abrir un pedido **En producción** | No aparece **Anular pedido**: una vez iniciada la producción ya no se puede anular | | |
+| UAT-30 | Anulación | Ventas / Taller | Abrir la ficha de un pedido en etapa de venta | No ven **Anular pedido** | | |
+| UAT-31 | Anulación | Admin | Abrir un pedido en dos pestañas; iniciar su producción en una y, en la otra (sin recargar), intentar anularlo | Se rechaza: "cambió mientras lo veías"; el pedido sigue en producción | | |
 | UAT-12 | Logística | Admin / Taller | Abrir **Logística y trazabilidad** | Tablero con los pedidos pagados por etapa; la vista Calendario los ordena por fecha de instalación | | |
 | UAT-13 | Logística | Taller | Abrir un pedido en fase 1, escribir una observación y **Avanzar** | Pasa a la fase 2; el historial muestra fecha y hora exactas, el usuario y la observación | | |
 | UAT-14 | Logística | Taller | Avanzar un pedido que está en la fase 10 | Pasa a **En ruta / instalación** (fase 11); el cliente recibe el aviso por WhatsApp | | |
@@ -41,6 +65,12 @@ Cada caso tiene pasos y un resultado esperado; quien prueba marca **✔** o **�
 | UAT-18 | Logística | Admin / Taller | Programar la fecha de instalación | La fecha aparece en la tarjeta y ordena el calendario; no acepta fechas pasadas | | |
 | UAT-19 | Trazabilidad | Admin | Abrir un pedido con la ficha en dos pestañas; avanzar en una y luego en la otra | La segunda se rechaza ("cambió mientras lo veías"): nunca se saltan fases | | |
 | UAT-20 | Trazabilidad | Técnico | En PostgreSQL: `UPDATE historial_pedido SET motivo = 'x';` | Error: "El historial de pedidos es inmutable" | | |
+| UAT-32 | Reportes | Admin | Abrir **Reportes** → **Cobros** y elegir un rango (por ejemplo, **Mes anterior**, o las fechas de la validación) | Solo aparecen los pagos registrados en esas fechas, con totales por método; los anulados se ven en gris y no suman | | |
+| UAT-33 | Reportes | Admin | Elegir dos pedidos del rango y comparar con sus fichas: lo pagado (sección Pagos) en el reporte **Pedidos**, y sus pagos en **Cobros** | Montos, pagado y saldo coinciden con las fichas; los totales por estado suman lo que se ve en el detalle y no incluyen los anulados | | |
+| UAT-34 | Reportes | Admin | **Consumo de madera** en el rango en que se inició la producción de un pedido | Muestra los m² descontados por ese pedido, los mismos que su movimiento en **Inventario** (Últimos movimientos) | | |
+| UAT-35 | Reportes | Admin | Pulsar **Exportar a Excel (CSV)** y abrir el archivo en Excel | Se abre con las tildes bien, una columna por dato y los montos como números (se pueden sumar); debajo, los totales | | |
+| UAT-36 | Reportes | Admin | Pulsar **Exportar a PDF** | Descarga un PDF con la marca, el rango, los totales, el detalle, cómo se calcula y el número de página | | |
+| UAT-37 | Reportes | Ventas / Taller | Buscar **Reportes** en el menú; luego abrir https://machobol.duckdns.org/reportes escribiendo la dirección | No aparece en el menú; la dirección lleva al Dashboard (la API responde 403) | | |
 
 ## 3. Tiempos de respuesta
 
@@ -63,12 +93,42 @@ Solo usa endpoints de lectura o de cálculo: no crea pedidos, pagos ni mensajes.
 - **En uso real:** cada petición queda en el log de la API con su `responseTime` (ms).
 
 Referencias (10 conexiones):
-- Base de pruebas local: endpoints de lectura con p97,5 de 2 a 10 ms; inicio de sesión ≈ 225 ms.
+- API y base local (2026-12-01): p97,5 de 2 a 7 ms en las consultas y el cálculo de la cotización, 22 ms en el detalle
+  de un pedido con su historial; inicio de sesión ≈ 230 ms. Todos los endpoints cumplen.
 - Base en Supabase São Paulo con la API en el equipo local (2026-11-18): cada consulta ≈ 106 ms de ida y vuelta;
   p50 entre 103 y 412 ms. Con la API desplegada junto a la base (Sprint 6, parte B) se espera ≈ 1–2 ms por consulta.
 
-## 4. Registro
+## 4. Estrés y resistencia
 
-| Fecha | Quién probó | Versión (commit) | Casos ✔ | Casos ✘ | Observaciones |
+Las pruebas de rendimiento de arriba miden la carga normal. Las de estrés suben la carga hasta encontrar el límite, y
+las de resistencia mantienen una carga moderada durante 5 minutos para ver si el sistema se degrada. En `backend`:
+
+```bash
+npm run pruebas:estres -- --base-pruebas            # unos 12 minutos; usa TEST_DATABASE_URL
+npm run pruebas:estres -- --base-pruebas --rapido   # versión corta (~1 min), para probar que todo funciona
+```
+
+- **Seguridad:** el script levanta su propia API en el puerto 4100 contra una base **local**, y se niega a correr si el
+  host de la base no es `localhost` o `127.0.0.1`.
+  - WhatsApp queda en modo simulado: no sale ningún mensaje.
+  - Rasa queda apagado: el webhook se mide hasta su respuesta 200.
+  - Escribe clientes y mensajes de prueba, que `npm test` borra en la base de pruebas. No corras `npm test` mientras
+    tanto.
+- **Estrés:** 10, 25, 50, 100, 200 y 400 conexiones simultáneas, 20 s por nivel, contra tres endpoints:
+  - `GET /api/health`;
+  - `POST /api/cotizaciones/calcular`;
+  - `POST /api/webhooks/whatsapp`, con firma HMAC válida y un `wa_message_id` distinto en cada solicitud.
+- **Punto de quiebre:** el primer nivel con más de 1 % de solicitudes fallidas (errores, timeouts o respuestas que no
+  son 2xx) **o** con el p97,5 por encima del doble del umbral (2 × 500 ms).
+- **Resistencia:** 5 ventanas de 1 minuto con 10 conexiones por endpoint, los tres a la vez.
+  - Es estable si ninguna ventana quiebra y el p97,5 de la última no supera 1,5 veces el de la primera.
+  - También se registra la memoria de la API.
+- **Integridad:** al final compara los webhooks respondidos con 200 con los mensajes registrados en la base. Ninguno
+  aceptado puede perderse.
+- **Informe:** `backend/pruebas/resultados/estres-AAAAMMDD-HHMM.md`, con las definiciones escritas.
+
+## 5. Registro
+
+| Fecha | Quién probó (rol) | Versión (commit del servidor) | Casos ✔ | Casos ✘ | Observaciones |
 |---|---|---|---|---|---|
 | | | | | | |

@@ -32,4 +32,20 @@ async function withTransaction(fn) {
   }
 }
 
-module.exports = { pool, query, withTransaction };
+/**
+ * Ejecuta `fn(client)` en una transacción de solo lectura (READ ONLY, con una foto consistente de los datos:
+ * REPEATABLE READ). PostgreSQL rechaza cualquier escritura dentro de ella, así que es segura aun contra producción.
+ * Al final siempre se deshace (ROLLBACK): no hay nada que confirmar.
+ */
+async function withReadOnlyTransaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    return await fn(client);
+  } finally {
+    await client.query('ROLLBACK').catch(() => {});
+    client.release();
+  }
+}
+
+module.exports = { pool, query, withTransaction, withReadOnlyTransaction };

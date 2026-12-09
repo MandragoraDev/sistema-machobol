@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
 import { Tarjeta, claseEnlace } from '../../components/ui.jsx';
-import { describirPorton } from '../logistica/porton.js';
+import { describirProducto } from '../logistica/producto.js';
 
 const DIA_SEMANA = new Intl.DateTimeFormat('es-BO', { weekday: 'short' });
 const DIA_MES = new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short' });
@@ -73,7 +73,7 @@ export default function AgendaReuniones({ className = '' }) {
                         <span className="block truncate text-sm font-medium text-stone-800">
                           {HORA.format(fecha)} · {p.cliente.nombre || 'Sin nombre'}
                         </span>
-                        <span className="block truncate text-xs text-stone-500">{p.codigo} · {describirPorton(p.porton)}</span>
+                        <span className="block truncate text-xs text-stone-500">{p.codigo} · {describirProducto(p.porton)}</span>
                       </span>
                     </Link>
                   </li>

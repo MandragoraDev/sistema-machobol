@@ -199,6 +199,9 @@ Son dos dimensiones distintas:
 
 - **Estado** (`estados_pedido`): `COTIZADO → REUNION_SOLICITADA → REUNION_AGENDADA → EN_PRODUCCION → EN_RUTA → ENTREGADO`,
   más `CANCELADO` y `REVISION_STOCK`. `PENDIENTE_PAGO` (QR de la pasarela) dejó de usarse en el Sprint 6.
+  **Anulación (R-22, Sprint 7):** solo el Admin, con motivo obligatorio, y solo desde `COTIZADO`, `REUNION_SOLICITADA`,
+  `REUNION_AGENDADA` o `REVISION_STOCK`; el pedido pasa a `CANCELADO`. En esos estados todavía no se descontó madera,
+  así que el inventario no se toca. Con pagos vigentes se rechaza: primero se anulan los pagos.
 - **Fase de producción** (`fases_produccion`): avanza **estrictamente en orden** (1 → 2 → … → 11), de a un paso.
   Las fases 1 a 10 transcurren `EN_PRODUCCION` (en el taller). Al cerrar la fase 10 (control de calidad y despacho) el
   pedido sale `EN_RUTA` y entra a la fase 11 (instalación); al cerrarla queda `ENTREGADO` (entregado / instalado).
@@ -229,10 +232,11 @@ Fases definitivas (confirmadas el 2026-11-02):
 | Usuarios | CRUD | — | — |
 | Catálogo y precios | CRUD | Lectura | Lectura |
 | Clientes | CRUD | CRUD | — |
-| Cotizaciones / pedidos | CRUD | Crear / leer / cancelar | Lectura |
+| Cotizaciones / pedidos | CRUD (anular, con motivo) | Crear / leer | Lectura |
 | Reuniones con clientes | Agendar | Agendar | — |
 | Precio acordado, pagos, iniciar producción | Sí (pagos: registrar y anular con motivo) | Lectura | Lectura |
 | Configuración del negocio | Editar | Lectura | Lectura |
+| Reportes (cobros, pedidos, madera) | Ver y exportar | — | — |
 | Inventario: ingreso de trocas | Sí | — | Sí |
 | Inventario: ajustes manuales | Sí (motivo obligatorio) | — | — |
 | Kanban: mover fase | Avanzar y retroceder (con motivo) | Lectura | Avanzar |
@@ -251,7 +255,7 @@ Cada regla de integridad tiene un nombre (`ck_*`, `uq_*`, `ux_*`), así la API p
 | `usuarios` | Personal interno | `nombre`, `email` UNIQUE, `password_hash`, `rol` ENUM(`ADMIN`,`VENTAS`,`TALLER`), `activo` |
 | `clientes` | Clientes de WhatsApp | `wa_id` UNIQUE (teléfono E.164), `nombre`, `ci_nit`, `direccion` |
 | `categorias_producto` | Portones, Parques infantiles | `nombre` UNIQUE |
-| `productos` | Catálogo | `categoria_id` FK, `nombre`, `tipo_porton` ENUM(`CORREDIZO`,`BATIENTE`) NULL, `modo_precio` ENUM(`POR_M2`,`FIJO`), `precio_fijo`, `factor_consumo`, `merma_pct` |
+| `productos` | Catálogo | `categoria_id` FK, `codigo` UNIQUE NULL (parques: `MINI_KINDER`…), `nombre`, `linea` (gama del parque), `descripcion`, `tipo_porton` ENUM(`CORREDIZO`,`BATIENTE`) NULL, `modo_precio` ENUM(`POR_M2`,`FIJO`), `precio_fijo`, `fotos` TEXT[], `factor_consumo`, `merma_pct` |
 | `precios_porton` | Precio por m² según portón y madera (desde 2026-11-06) | PK(`producto_id`, `madera_id`), `precio_m2` |
 | `accesorios` | Accesorios y recargos | `codigo` UNIQUE, `nombre`, `tipo_adicional` ENUM(`ACCESORIO`,`RECARGO`), `precio`, `tipo_porton_compatible` NULL |
 | `inventario_madera` | Stock por tipo de madera | `especie`, `espesor_pulg`, `stock_actual_m2` NUMERIC(12,4) CHECK ≥ 0, `stock_minimo_m2` |
@@ -264,6 +268,7 @@ Cada regla de integridad tiene un nombre (`ck_*`, `uq_*`, `ux_*`), así la API p
 | `pagos` | Pagos registrados a mano (Sprint 6; reemplazó a `pagos_qr`) | `pedido_id` FK, `monto`, `metodo` ENUM(`QR`,`EFECTIVO`,`TRANSFERENCIA`,`CHEQUE`), `referencia`, `registrado_por`, `anulado_en`, `anulado_por`, `motivo_anulacion` (no se borran: se anulan) |
 | `configuracion_negocio` | Datos que responde el bot (una fila, Sprint 6) | `ciudad`, `direccion`, `maps_url`, `horarios`, `formas_pago`, `tiempo_fabricacion`, `cobertura`, `anticipo_pct`, `whatsapp_avisos` |
 | `mensajes_whatsapp` | Auditoría y deduplicación | `wa_message_id` UNIQUE, `cliente_id`, `direccion` ENUM(`IN`,`OUT`), `contenido` JSONB |
+| `mensajes_no_entendidos` | Frases que el asistente no entendió (Sprint 7) | `cliente_id` FK, `texto`, `intenciones` JSONB (hasta 3, con su confianza), `formulario` (activo o NULL), `creado_en` |
 
 **Tablas añadidas al esquema solicitado y su motivo:**
 
@@ -475,7 +480,7 @@ BD local del equipo de desarrollo (PostgreSQL 16.15) creada con `db:setup`, `db:
 
 ---
 
-### Sprint 6 — Venta con reunión y anticipo, avisos de madera y despliegue 🟡 (parte A implementada el 2026-11-25; parte B pendiente)
+### Sprint 6 — Venta con reunión y anticipo, avisos de madera y despliegue ✅ (parte A implementada el 2026-11-25; parte B desplegada el 2026-11-26)
 
 **Objetivo:** que el sistema venda como vende MACHOBOL y dejarlo funcionando en la nube. El bot cotiza un precio
 referencial y agenda una reunión con un asesor; el precio final y los pagos se acuerdan en persona; la fabricación
@@ -659,11 +664,128 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
 
 ---
 
-### Sprint 7 — Pruebas finales y entrega 📝 (propuesto)
+### Sprint 7 — Pruebas finales y entrega 🟡 (del 2 al 23 de diciembre; en curso)
 
-- Los casos UAT sobre el sistema desplegado, con los tres roles y conversaciones reales de WhatsApp.
+- [x] **Catálogo de parques infantiles (2026-12-02):** el cotizador por m² es solo para portones; los parques se venden
+  desde un catálogo de precio fijo con fotos.
+  - **Catálogo:** 8 modelos en 3 gamas (lista de precios de gerencia): Gama Kinder (Mini Kinder 8.000, Kinder Especial
+    15.000, Kinder Mediano 25.000 y Kinder Grande 45.000 Bs), Estándar / Especial (Estándar Mediano 20.000, Estándar
+    Grande 28.000 y Especial Mediano 22.000 Bs) y Parques municipales (Municipal Mediano 58.000 Bs).
+  - **Fuera del catálogo:** los parques con accesorios de fibra y los miradores los cotiza un asesor.
+  - **Datos:** migración `1793620809000_catalogo-de-parques` (`productos.codigo`, `linea` y `fotos`); los modelos los
+    carga el seed.
+  - **Fotos:** las 18 fotos son copias livianas sin metadatos de ubicación, en `frontend/public/parques`. Meta las
+    descarga desde `URL_PUBLICA`.
+  - **API:** `GET/PUT /api/catalogo/parques` (todos ven, el Admin edita) y `POST /api/internal/cotizaciones/parque`.
+  - **Bot:** intenciones `consultar_parques`, `elegir_parque` y `cotizar_parque`, y entidad `parque`.
+    - Lista por gama → hasta 3 fotos y una tarjeta (foto de cabecera, precio y botones) → cotización con proforma →
+      la misma solicitud de reunión que un portón.
+    - El modelo escrito a mano se reconoce comparando con el catálogo del backend.
+    - **Validación cruzada** (5 particiones, 16 intenciones, 488 ejemplos): F1 ponderado de intenciones **0,918** (el más
+      bajo, `consultar_productos`, 0,833) y de entidades 0,872.
+    - Un primer intento dio 0,901: "cotizar el mini kinder" chocaba con `elegir_parque`. Ahora nombrar un modelo lo
+      muestra, y `cotizar_parque` es "cotizar este parque", el último que vio.
+  - **Pruebas:** 172 del backend (12 nuevas) y 51 del bot (12 nuevas). Simulador de punta a punta: lista → fotos →
+    cotización → reunión, y el portón sigue igual.
+  - **Panel:** página **Parques infantiles**. Las fichas, listas y avisos describen el parque por su nombre.
+  - **Inventario:** un parque no descuenta madera al iniciar la producción (su consumo depende del modelo).
+  - **Pendiente del negocio:** fotos del Municipal Mediano y mejores fotos del Kinder Grande.
+- [x] **Anulación de pedidos (R-22, historia de usuario 19; 2026-12-05):** `POST /api/ventas/pedidos/:codigo/anular`
+  (solo Admin) con motivo obligatorio, que queda en `historial_pedido`.
+  - Solo antes de la producción (`COTIZADO`, `REUNION_SOLICITADA`, `REUNION_AGENDADA`, `REVISION_STOCK`); pasa a
+    `CANCELADO`, sin estados nuevos.
+  - Con pagos vigentes se rechaza (409): primero se anulan los pagos.
+  - Madera: en esos estados nunca se descontó (la salida se registra al pasar a `EN_PRODUCCION`); hay una prueba que lo
+    confirma y un control en el servidor.
+  - Concurrencia optimista: el panel envía el estado que veía (`desde`) y, si cambió, se rechaza.
+  - Arreglo de paso: `pedidosRepository.bloquear` toma el candado solo sobre `pedidos` y lee después con los joins.
+    Antes, si otra transacción cambiaba el estado mientras se esperaba el candado, PostgreSQL descartaba la fila y la
+    API respondía 404.
+  - Panel: botón «Anular pedido» en la ficha (Admin, en esos estados) con un diálogo que exige el motivo; los anulados
+    se ven en Ventas con el filtro «Anulados».
+  - 12 pruebas de integración nuevas (184 en total).
+  - **Decidido (2026-12-09):** no se avisa al cliente por WhatsApp. La anulación es interna; si hace falta, el asesor
+    habla con el cliente.
+- [x] **Reportes básicos (R-16, historia de usuario 14; 2026-12-05):** solo el Admin. Rango de fechas en hora de Bolivia.
+  - Tres reportes:
+    - **cobros:** pagos registrados, totales por método; los anulados, marcados y sin sumar;
+    - **pedidos:** creados en el rango, con producto, estado, precios, pagado y saldo; totales por estado sin los anulados;
+    - **consumo de madera:** salidas de tipo `SALIDA` de `movimientos_inventario` (descuento de cada pedido al iniciar
+      la producción) más los ajustes que restaron, por madera, con cuántos pedidos.
+  - API: `GET /api/reportes/:tipo?desde&hasta` (vista previa) y `GET /api/reportes/:tipo/csv|pdf`.
+  - CSV para Excel en español (UTF-8 con BOM, `;`, coma decimal). PDF con pdfkit y la marca de la proforma, que ahora
+    está en `utils/pdfMarca.js`.
+  - Panel: página **Reportes** (Admin), con el mes actual por defecto, vista previa con totales y exportación.
+  - 15 pruebas nuevas (199 en total). Entre ellas, el borde del rango en hora de Bolivia (un pago de las 23:45 del 30/11
+    es de noviembre) y el acceso denegado a Ventas y Taller.
+- [x] **Guía UAT al día (2026-12-05):** 37 casos en [docs/UAT_MACHOBOL.md](docs/UAT_MACHOBOL.md).
+  - 12 nuevos: 6 de anulación (UAT-26 a 31) y 6 de reportes (UAT-32 a 37).
+  - UAT-01 y UAT-07 apuntan al sistema desplegado (https://machobol.duckdns.org y WhatsApp real); la variante local
+    queda como nota.
+  - La preparación explica la lista de números permitidos del número de prueba de Meta, y que no se corren datos de
+    demostración contra Supabase.
+- Ejecutar los casos UAT sobre el sistema desplegado (del 14 al 23 de diciembre), con los tres roles y conversaciones
+  reales de WhatsApp.
+- [x] **Pruebas de estrés y resistencia (objetivo específico 6, R-14; 2026-12-05):** `npm run pruebas:estres -- --base-pruebas`.
+  - Levanta su propia API con una base local y se niega a correr si el host no es localhost o 127.0.0.1. WhatsApp
+    queda simulado y Rasa apagado.
+  - **Estrés:** 10, 25, 50, 100, 200 y 400 conexiones, 20 s cada nivel, contra `GET /api/health`,
+    `POST /api/cotizaciones/calcular` y `POST /api/webhooks/whatsapp` (firma HMAC válida, `wa_message_id` único).
+  - **Resistencia:** 5 min a carga moderada, por ventanas de 1 min, con la memoria de la API.
+  - **Punto de quiebre:** más de 1 % de solicitudes fallidas o p97,5 > 2 × 500 ms.
+  - **Integridad:** cada webhook aceptado (200) queda registrado.
+  - **Corrida del 2026-12-05** (Ryzen 5 5600G, PostgreSQL local; cliente de carga y API en el mismo equipo):
+    - sin punto de quiebre hasta 400 conexiones en los tres endpoints, con 0 % de fallidas;
+    - con base de datos, la capacidad se estabiliza en unas 2.000 solicitudes/s, y la salud en 7.500;
+    - a 400 conexiones, p97,5 de 242 ms (cotización) y 331 ms (webhook);
+    - resistencia estable: 0 % de fallidas y memoria plana (unos 505 MB);
+    - los 355.390 webhooks aceptados quedaron registrados.
+  - Pendiente: medir en el servidor desplegado (EC2 t3.small), que tiene menos recursos que el equipo de desarrollo.
+- [x] **Script de indicadores de la tesis (2026-12-05):** `npm run indicadores -- --desde AAAA-MM-DD --hasta AAAA-MM-DD`.
+  - **Solo lectura:** una transacción `REPEATABLE READ READ ONLY` (`db.withReadOnlyTransaction`); PostgreSQL rechaza
+    cualquier escritura.
+  - **I2, Tabla 3:** de cada mensaje entrante a la siguiente respuesta saliente al mismo cliente, sin plantillas, en
+    10 min como máximo.
+  - **I1, Tabla 4:** del inicio de la conversación (primer mensaje, o el primero tras 2 h, como la sesión de Rasa) al
+    envío de la proforma.
+  - **I2, Tabla 4:** quiebres de stock = pedidos que pasaron por `REVISION_STOCK` / pedidos que intentaron iniciar la
+    producción.
+  - **I3, Tabla 4:** trazabilidad completa = historial con alta, sin cambios faltantes, fases de a una y último registro
+    igual al estado actual.
+  - **Contexto:** conversaciones, clientes, mensajes y pedidos por producto.
+  - **Salida:** informe en Markdown con cada definición, y CSV de no entendidos (sin teléfonos) con columnas para
+    proponer y aprobar la intención.
+  - 15 pruebas nuevas (214 en total). Incluyen una que confirma que la transacción rechaza escrituras (código 25006).
+  - **Fallas del asistente:** los avisos al encargado no se guardan en la base (solo en el log). Hoy las fallas se
+    reconocen por la respuesta («Disculpe, no le entendí», «Disculpe, en este momento no puedo responderle»).
+    Registro de las no entendidas: implementado con la opción A (ver abajo).
+- [x] **Registro de mensajes no entendidos (2026-12-09, opción A):**
+  - **Migración 11** (`1793620810000_registro-de-no-entendidos`): tabla `mensajes_no_entendidos`, con RLS.
+  - **Bot:** cuando cae en `nlu_fallback` (fuera o dentro de un formulario), `action_registrar_no_entendido` envía a
+    `POST /api/internal/no-entendidos` la frase, las 3 intenciones más probables con su confianza y el formulario
+    activo.
+    - Los botones (payload `/…`) no se registran.
+    - Si el backend falla, la conversación sigue igual.
+  - **Indicadores:** `npm run indicadores` toma los no entendidos de esa tabla, con la intención detectada y las
+    demás, y suma al contexto la tasa de no entendidos (sobre los mensajes entrantes).
+  - **Modelo:** reentrenado porque cambiaron 3 reglas; el NLU no cambió (F1 0,918).
+  - Probado de punta a punta con el simulador.
+  - **Pruebas:** 220 del backend (6 nuevas) y 62 del asistente (4 nuevas).
+  - **Limitación:** las frases clasificadas con confianza alta en la intención equivocada no se detectan. En la
+    prueba, «blablabla ñññ zzz» se tomó como «hablar con asesor».
+- **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
-- Ajustes según las pruebas y reentrenamiento del bot con las frases reales que no entendió.
+- [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
+  - Pasos: exportar las frases no entendidas (`npm run indicadores`) → el asistente de código propone una intención
+    por frase → el responsable aprueba en el CSV.
+  - `rasa_bot/scripts/agregar_ejemplos.py` agrega a `data/nlu.yml` solo las aprobadas. Descarta las repetidas y las
+    intenciones que no existen, y respeta el formato y los comentarios.
+  - Después: `rasa data validate`, `rasa train`, validación cruzada de 5 particiones y
+    `rasa_bot/scripts/resumen_validacion.py`, que exige F1 ponderado de intenciones ≥ 0,85 y compara por intención
+    con la validación anterior.
+  - 7 pruebas nuevas del asistente (58 en total).
+- Ajustes según las pruebas y reentrenamiento del bot con las frases reales que no entendió (cuando haya conversaciones
+  reales, con el procedimiento de arriba).
 - Limpieza de los datos de prueba (`docs/supabase/limpiar-datos-de-prueba.sql`) y puesta en marcha.
 - Documentación final: diccionario de datos, manual de usuario y README de instalación.
 
@@ -714,7 +836,7 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | **Pago** | ~~Pago total de la cotización por QR~~. **Desde el 2026-11-25:** el bot no cobra; cotiza un precio referencial y agenda una reunión con un asesor, donde se acuerda el precio final. La fabricación empieza con un anticipo del 50 % (editable). Se acepta QR, efectivo, transferencia y cheque; los pagos los registra el Admin. | Sprint 6 |
 | **Validez** | La cotización mantiene su precio referencial 15 días (configurable). | `COTIZACION_VALIDEZ_DIAS` |
 | **Recargo de transporte** | ~~150 Bs fijos fuera de la ciudad~~. **Desde el 2026-11-25:** a 45 minutos o más de la ciudad se cobra un adicional que se acuerda en la reunión. | Sprint 6 |
-| **Parques infantiles** | Precio fijo de catálogo, sin la fórmula por m². | `productos.modo_precio = 'FIJO'` |
+| **Parques infantiles** | Precio fijo de catálogo, sin la fórmula por m². **Desde el 2026-12-02:** 8 modelos en 3 gamas (Kinder, Estándar / Especial y Municipales), de 8.000 a 58.000 Bs, con fotos. Los parques con accesorios de fibra y los miradores los cotiza un asesor. Un parque no descuenta madera automáticamente. | `productos.modo_precio = 'FIJO'`, seed y `frontend/public/parques` |
 | **Compatibilidad** | Cada motor solo aplica a su tipo de portón; la puerta de ingreso y el transporte aplican a ambos. | `accesorios.tipo_porton_compatible` |
 
 ---

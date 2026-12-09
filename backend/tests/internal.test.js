@@ -41,20 +41,39 @@ describeConBD('API interna para Rasa', () => {
     expect(res.status).toBe(401);
   });
 
-  it('GET /catalogo devuelve los portones con su precio por m² en cada madera, y los accesorios', async () => {
+  it('GET /catalogo devuelve los portones con su precio por m² en cada madera, los parques y los accesorios', async () => {
     const res = await interna('get', '/catalogo');
     expect(res.status).toBe(200);
     const cedro = { madera_id: SOLICITUD.madera_id, madera: 'Cedro 1″' };
-    expect(res.body.categorias).toEqual([
-      {
-        nombre: 'Portones',
-        productos: [
-          { nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2', precio_fijo: null, precios: [{ ...cedro, precio_m2: '2470.00' }] },
-          { nombre: 'Portón Batiente', tipo_porton: 'BATIENTE', modo_precio: 'POR_M2', precio_fijo: null, precios: [{ ...cedro, precio_m2: '2500.00' }] },
-        ],
-      },
-      { nombre: 'Parques infantiles', productos: [] },
+    const sinCatalogo = { codigo: null, linea: null, descripcion: null, precio_fijo: null, fotos: [] };
+    const [portones, parques] = res.body.categorias;
+    expect(portones).toEqual({
+      nombre: 'Portones',
+      productos: [
+        { ...sinCatalogo, nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2', precios: [{ ...cedro, precio_m2: '2470.00' }] },
+        { ...sinCatalogo, nombre: 'Portón Batiente', tipo_porton: 'BATIENTE', modo_precio: 'POR_M2', precios: [{ ...cedro, precio_m2: '2500.00' }] },
+      ],
+    });
+    expect(parques.nombre).toBe('Parques infantiles');
+    expect(parques.productos.map((p) => [p.codigo, p.precio_fijo])).toEqual([
+      ['MINI_KINDER', '8000.00'],
+      ['KINDER_ESPECIAL', '15000.00'],
+      ['KINDER_MEDIANO', '25000.00'],
+      ['KINDER_GRANDE', '45000.00'],
+      ['ESTANDAR_MEDIANO', '20000.00'],
+      ['ESTANDAR_GRANDE', '28000.00'],
+      ['ESPECIAL_MEDIANO', '22000.00'],
+      ['MUNICIPAL_MEDIANO', '58000.00'],
     ]);
+    // Las fotos van con la dirección pública del panel: Meta las descarga para enviarlas por WhatsApp.
+    expect(parques.productos[0]).toMatchObject({
+      nombre: 'Parque Mini Kinder',
+      linea: 'Gama Kinder',
+      tipo_porton: null,
+      modo_precio: 'FIJO',
+      fotos: [1, 2, 3].map((n) => `${env.urlPublica}/parques/mini-kinder-${n}.jpg`),
+    });
+    expect(parques.productos[7]).toMatchObject({ descripcion: 'Con resbalines de plancha.', fotos: [] });
     expect(res.body.accesorios.map((a) => [a.codigo, a.precio])).toEqual([
       ['MOTOR_CORREDIZO', '1740.00'],
       ['MOTOR_BATIENTE', '2088.00'],
@@ -174,5 +193,34 @@ describeConBD('API interna para Rasa', () => {
       espia.mockRestore();
       await db.query('UPDATE configuracion_negocio SET whatsapp_avisos = NULL');
     }
+  });
+
+  it('POST /no-entendidos registra la frase, las intenciones más probables y el formulario activo', async () => {
+    const intenciones = [{ intencion: 'consultar_parques', confianza: 0.3121 }, { intencion: 'consultar_productos', confianza: 0.2876 }];
+    const res = await interna('post', '/no-entendidos').send({
+      wa_id: SOLICITUD.wa_id, texto: '  tienen juegos pa la escuela ', intenciones, formulario: 'formulario_cotizacion',
+    });
+    expect(res.status).toBe(201);
+    const { rows: [fila] } = await db.query(
+      'SELECT n.texto, n.intenciones, n.formulario, c.wa_id FROM mensajes_no_entendidos n JOIN clientes c ON c.id = n.cliente_id WHERE n.id = $1',
+      [res.body.id],
+    );
+    expect(fila).toEqual({ texto: 'tienen juegos pa la escuela', intenciones, formulario: 'formulario_cotizacion', wa_id: SOLICITUD.wa_id });
+
+    // Sin intenciones ni formulario también se registra (p. ej. si el modelo no devolvió ranking).
+    expect((await interna('post', '/no-entendidos').send({ wa_id: SOLICITUD.wa_id, texto: 'xyz' })).status).toBe(201);
+  });
+
+  it.each([
+    ['un cliente que no está registrado', { wa_id: '59170000000', texto: 'hola' }, 404],
+    ['un mensaje vacío', { wa_id: '59171234567', texto: '   ' }, 400],
+    ['más de 3 intenciones', { wa_id: '59171234567', texto: 'x', intenciones: Array(4).fill({ intencion: 'saludar', confianza: 0.1 }) }, 400],
+    ['una confianza fuera de 0 a 1', { wa_id: '59171234567', texto: 'x', intenciones: [{ intencion: 'saludar', confianza: 1.5 }] }, 400],
+  ])('POST /no-entendidos rechaza %s', async (_caso, cuerpo, status) => {
+    expect((await interna('post', '/no-entendidos').send(cuerpo)).status).toBe(status);
+  });
+
+  it('POST /no-entendidos exige el token de servicio', async () => {
+    expect((await request(app).post('/api/internal/no-entendidos').send({ wa_id: SOLICITUD.wa_id, texto: 'hola' })).status).toBe(401);
   });
 });

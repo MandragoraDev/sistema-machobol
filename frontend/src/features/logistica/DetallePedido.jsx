@@ -4,12 +4,13 @@ import { useApi } from '../../hooks/useApi.js';
 import { Alerta, ErrorApi } from '../../components/ui.jsx';
 import { formatearBs, formatearDia, formatearFechaHora } from '../../utils/formato.js';
 import AccionesVenta from '../ventas/AccionesVenta.jsx';
+import AnularPedido, { ESTADOS_ANULABLES } from '../ventas/AnularPedido.jsx';
 import CuentaPedido from '../ventas/CuentaPedido.jsx';
 import AccionesPedido from './AccionesPedido.jsx';
 import EstadoPedido from './EstadoPedido.jsx';
 import HistorialPedido from './HistorialPedido.jsx';
 import ProgresoFases from './ProgresoFases.jsx';
-import { describirPorton } from './porton.js';
+import { describirProducto } from './producto.js';
 
 function Dato({ etiqueta, children }) {
   return (
@@ -50,6 +51,9 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
   };
   const enVenta = pedido && ESTADOS_VENTA.includes(pedido.estado);
   const vendeOAdministra = ['ADMIN', 'VENTAS'].includes(usuario.rol);
+  const anulable = pedido && usuario.rol === 'ADMIN' && ESTADOS_ANULABLES.includes(pedido.estado);
+  // Quién anuló el pedido, cuándo y por qué (la última entrada del historial que lo dejó cancelado).
+  const anulacion = pedido?.estado === 'CANCELADO' ? pedido.historial.findLast((h) => h.estado_nuevo === 'CANCELADO') : null;
 
   return (
     <article id={id} className="@container min-w-0 scroll-mt-6 rounded-lg border border-primary/15 bg-white p-5 shadow-sm">
@@ -58,9 +62,12 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
           <h2 className="text-lg font-semibold text-primary">Pedido {codigo}</h2>
           {pedido && <EstadoPedido estado={pedido.estado} nombre={pedido.estado_nombre} />}
         </div>
-        <button type="button" onClick={onCerrar} className="text-sm text-stone-500 hover:text-primary" aria-label="Cerrar la ficha del pedido">
-          Cerrar ✕
-        </button>
+        <div className="flex items-center gap-4">
+          {anulable && <AnularPedido key={pedido.estado} pedido={pedido} onHecho={alTerminar} />}
+          <button type="button" onClick={onCerrar} className="text-sm text-stone-500 hover:text-primary" aria-label="Cerrar la ficha del pedido">
+            Cerrar ✕
+          </button>
+        </div>
       </header>
 
       <ErrorApi error={error} />
@@ -83,8 +90,15 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
                 +{pedido.cliente.wa_id}
               </a>
             </Dato>
-            <Dato etiqueta="Portón">
-              {describirPorton({ tipo_porton: pedido.producto.tipo_porton, madera: pedido.madera?.nombre, ancho_m: pedido.ancho_m, alto_m: pedido.alto_m })}
+            <Dato etiqueta={pedido.producto.tipo_porton ? 'Portón' : 'Parque'}>
+              {describirProducto({
+                producto: pedido.producto.nombre,
+                tipo_porton: pedido.producto.tipo_porton,
+                madera: pedido.madera?.nombre,
+                ancho_m: pedido.ancho_m,
+                alto_m: pedido.alto_m,
+              })}
+              {pedido.producto.linea && <span className="block text-xs text-stone-500">{pedido.producto.linea}</span>}
             </Dato>
             <Dato etiqueta={pedido.precio_acordado ? 'Precio acordado' : 'Precio referencial'}>
               <span className="font-medium tabular-nums">{formatearBs(pedido.total_final)} Bs</span>
@@ -101,6 +115,12 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
           </dl>
 
           {aviso && <Alerta tipo={aviso.tipo}>{aviso.mensaje}</Alerta>}
+          {anulacion && (
+            <Alerta>
+              Pedido anulado el {formatearFechaHora(anulacion.creado_en)}{anulacion.usuario && ` por ${anulacion.usuario}`}.{' '}
+              {anulacion.motivo?.replace(/^Pedido anulado\.\s*/, '')}
+            </Alerta>
+          )}
 
           <div className="grid items-start gap-5 @4xl:grid-cols-2">
             {enVenta && vendeOAdministra && (
@@ -108,7 +128,7 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
                 <AccionesVenta key={`${pedido.estado}-${pedido.total_final}-${pedido.reunion.fecha}-${pedido.cuenta.pagado}`} pedido={pedido} rol={usuario.rol} onHecho={alTerminar} />
               </Seccion>
             )}
-            {!enVenta && (
+            {!enVenta && !anulacion && (
               <Seccion titulo="Etapa">
                 <AccionesPedido
                   key={`${pedido.estado}-${pedido.fase?.orden}-${pedido.fecha_instalacion}`}

@@ -1,6 +1,6 @@
 import { formatearDia, haceDias } from '../../utils/formato.js';
 import ProgresoFases from './ProgresoFases.jsx';
-import { describirPorton } from './porton.js';
+import { describirProducto } from './producto.js';
 
 // Tablero Kanban simple: una columna por estado operativo. Las fases (1 a 11) se ven dentro de cada tarjeta.
 const COLUMNAS = [
@@ -27,7 +27,7 @@ function Tarjeta({ pedido, seleccionado, onSeleccionar }) {
         )}
       </div>
       <p className="mt-1 text-sm text-stone-800">{pedido.cliente.nombre || `+${pedido.cliente.wa_id}`}</p>
-      <p className="text-xs text-stone-600">{describirPorton(pedido.porton)}</p>
+      <p className="text-xs text-stone-600">{describirProducto(pedido.porton)}</p>
       <div className="mt-3">
         <ProgresoFases estado={pedido.estado} fase={pedido.fase} />
       </div>

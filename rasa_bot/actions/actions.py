@@ -10,7 +10,7 @@ from rasa_sdk.events import EventType, SlotSet
 from rasa_sdk.executor import CollectingDispatcher
 from rasa_sdk.types import DomainDict
 
-from . import backend
+from . import backend, no_entendidos, parques
 from .formato import formatear_bs, formatear_fecha, formatear_m2, formatear_metros
 from .maderas import buscar_madera
 from .negocio import consulta_previa, describir_pedidos, mensaje_asesor, responder
@@ -183,7 +183,18 @@ async def _maderas_para(tipo: Optional[Text]) -> List[Dict[Text, Any]]:
 
 def _mensaje_cotizacion(pedido: Dict[Text, Any]) -> Text:
     """Desglose del pedido que devuelve el cotizador del backend: un precio referencial (el final lo acuerda el asesor)."""
-    tipo = pedido["producto"]["tipo_porton"].lower()
+    producto = pedido["producto"]
+    if not producto.get("tipo_porton"):
+        # Parque del catálogo: precio fijo, sin medidas. El lugar de instalación se define en la reunión.
+        gama = f" ({producto['linea']})" if producto.get("linea") else ""
+        return "\n".join([
+            f"Su cotización *{pedido['codigo']}*:",
+            f"• {producto['nombre']}{gama}: {formatear_bs(pedido['subtotal_base'])} Bs",
+            f"*Total referencial: {formatear_bs(pedido['total_final'])} Bs*",
+            f"Es un precio referencial, válido hasta el {formatear_fecha(pedido['valido_hasta'])}: el precio final, el "
+            "lugar de instalación y el traslado se acuerdan con un asesor. Le envío la proforma en PDF.",
+        ])
+    tipo = producto["tipo_porton"].lower()
     lineas = [
         f"Su cotización *{pedido['codigo']}*:",
         f"• Portón {tipo} de {pedido['madera']['nombre']}, {formatear_metros(pedido['ancho_m'])} m × "
@@ -216,10 +227,16 @@ class ActionMostrarCatalogo(Action):
             return []
 
         # Sin líneas en blanco: el canal REST de Rasa parte el texto en varios mensajes en cada "\n\n".
-        lineas = ["Fabricamos a medida, en madera:"]
+        lineas = ["Fabricamos en madera:"]
         for categoria in catalogo["categorias"]:
             lineas.append(f"*{categoria['nombre']}*")
-            lineas += [f"• {p['nombre']}: {_precio_producto(p)}" for p in categoria["productos"]]
+            productos = categoria["productos"]
+            # Los parques se resumen: su lista completa, con fotos, está en "Ver parques".
+            de_catalogo = parques.parques_del_catalogo({"categorias": [categoria]})
+            if de_catalogo:
+                lineas.append(parques.resumen_para_catalogo(de_catalogo))
+                productos = [p for p in productos if p not in de_catalogo]
+            lineas += [f"• {p['nombre']}: {_precio_producto(p)}" for p in productos]
             if not categoria["productos"]:
                 lineas.append("• Modelos y precios a consultar con un asesor.")
         accesorios = [a for a in catalogo["accesorios"] if a["tipo_adicional"] == "ACCESORIO"]
@@ -231,15 +248,127 @@ class ActionMostrarCatalogo(Action):
         if tracker.active_loop.get("name"):
             dispatcher.utter_message(text="\n".join(lineas))
             return []
-        lineas.append("El precio de un portón depende de sus medidas. ¿Le preparo una cotización?")
+        lineas.append("El precio de un portón depende de sus medidas. ¿Le preparo una cotización o le muestro los parques?")
         dispatcher.utter_message(
             text="\n".join(lineas),
             buttons=[
                 {"title": "Cotizar portón", "payload": "/cotizar_porton"},
+                {"title": "Ver parques", "payload": "/consultar_parques"},
                 {"title": "Hablar con asesor", "payload": "/hablar_con_asesor"},
             ],
         )
         return []
+
+
+async def _parques_disponibles(dispatcher: CollectingDispatcher) -> Optional[List[Dict[Text, Any]]]:
+    """Parques activos del catálogo, o None si el backend no respondió (ya se le avisó al cliente)."""
+    try:
+        return parques.parques_del_catalogo(await backend.obtener_catalogo())
+    except backend.ErrorBackend:
+        logger.exception("No se pudo leer el catálogo de parques")
+        dispatcher.utter_message(response="utter_error_backend")
+        return None
+
+
+def _mostrar_lista_parques(dispatcher: CollectingDispatcher, disponibles: List[Dict[Text, Any]], intro: Optional[Text] = None) -> None:
+    if not disponibles:
+        dispatcher.utter_message(
+            text="Por ahora los modelos de parques infantiles los muestra un asesor, con fotos y precios.",
+            buttons=[parques.BOTON_ASESOR],
+        )
+        return
+    texto = parques.texto_lista(disponibles)
+    dispatcher.utter_message(text=f"{intro}\n{texto}" if intro else texto, buttons=parques.botones_lista(disponibles))
+
+
+def _parque_pedido(tracker: Tracker, disponibles: List[Dict[Text, Any]], usar_slot: bool) -> Optional[Dict[Text, Any]]:
+    """El parque del botón o del texto del cliente; si no nombra ninguno, el último que vio (si `usar_slot`)."""
+    for valor in tracker.get_latest_entity_values("parque"):
+        encontrado = parques.buscar_parque(valor, disponibles)
+        if encontrado:
+            return encontrado
+    encontrado = parques.buscar_parque(tracker.latest_message.get("text"), disponibles)
+    if encontrado or not usar_slot:
+        return encontrado
+    return parques.buscar_parque(tracker.get_slot("parque"), disponibles)
+
+
+class ActionMostrarParques(Action):
+    """Los modelos de parques, por gama y con su precio, en una lista para elegir uno y ver sus fotos."""
+
+    def name(self) -> Text:
+        return "action_mostrar_parques"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        disponibles = await _parques_disponibles(dispatcher)
+        if disponibles is not None:
+            _mostrar_lista_parques(dispatcher, disponibles)
+        return []
+
+
+class ActionMostrarParque(Action):
+    """Las fotos de un parque y una tarjeta con su precio y los botones para cotizarlo o ver otros."""
+
+    def name(self) -> Text:
+        return "action_mostrar_parque"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        disponibles = await _parques_disponibles(dispatcher)
+        if disponibles is None:
+            return []
+        parque = _parque_pedido(tracker, disponibles, usar_slot=False)
+        if not parque:
+            # "un parque para el kinder" nombra una gama, no un modelo: se muestra la lista, sin decir que no existe.
+            _mostrar_lista_parques(dispatcher, disponibles)
+            return []
+
+        fotos = parque.get("fotos", [])[: parques.MAX_FOTOS]
+        # Primero las fotos extra; la tarjeta (con la primera foto de cabecera y los botones) va al final, para que los
+        # botones queden a la vista.
+        for foto in fotos[1:]:
+            dispatcher.utter_message(image=foto)
+        dispatcher.utter_message(
+            json_message={
+                "tarjeta": {
+                    "imagen": fotos[0] if fotos else None,
+                    "texto": parques.texto_tarjeta(parque),
+                    "botones": parques.botones_tarjeta(parque),
+                }
+            }
+        )
+        return [SlotSet("parque", parque["codigo"])]
+
+
+class ActionCotizarParque(Action):
+    """Cotiza el parque elegido (precio fijo del catálogo): crea el pedido y envía el resumen y la proforma."""
+
+    def name(self) -> Text:
+        return "action_cotizar_parque"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        disponibles = await _parques_disponibles(dispatcher)
+        if disponibles is None:
+            return [SlotSet("pedido_codigo", None)]
+        parque = _parque_pedido(tracker, disponibles, usar_slot=True)
+        if not parque:
+            _mostrar_lista_parques(dispatcher, disponibles, intro="¿Qué modelo le gustaría cotizar?")
+            return [SlotSet("pedido_codigo", None)]
+        try:
+            pedido = await backend.cotizar_parque(tracker.sender_id, parque["codigo"])
+        except backend.ErrorBackend as error:
+            logger.exception("No se pudo cotizar el parque %s para %s", parque["codigo"], tracker.sender_id)
+            if error.status == 404:
+                _mostrar_lista_parques(dispatcher, disponibles, intro="Ese modelo ya no está disponible. Estos son los que tenemos:")
+            else:
+                dispatcher.utter_message(response="utter_error_backend")
+            return [SlotSet("pedido_codigo", None)]
+
+        dispatcher.utter_message(text=_mensaje_cotizacion(pedido))
+        dispatcher.utter_message(json_message={"adjunto": "proforma", "pedido": pedido["codigo"]})
+        return [SlotSet(slot, None) for slot in SLOTS_COTIZACION] + [
+            SlotSet("pedido_codigo", pedido["codigo"]),
+            SlotSet("parque", None),
+        ]
 
 
 class ActionPreguntarConfirmacionMedidas(Action):
@@ -661,3 +790,28 @@ class ActionReiniciarCotizacion(Action):
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
         return [SlotSet(slot, None) for slot in SLOTS_COTIZACION + SLOTS_PEDIDO]
+
+
+class ActionRegistrarNoEntendido(Action):
+    """Guarda en el backend el mensaje que no se entendió (nlu_fallback), con las intenciones más probables y el
+    formulario activo, para reentrenar el NLU con frases reales. No responde nada: la respuesta la da la regla
+    ("Disculpe, no le entendí"). Si el backend falla, la conversación sigue igual."""
+
+    def name(self) -> Text:
+        return "action_registrar_no_entendido"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        mensaje = tracker.latest_message or {}
+        texto = no_entendidos.texto_a_registrar(mensaje)
+        if texto is None:
+            return []
+        try:
+            await backend.registrar_no_entendido(
+                tracker.sender_id,
+                texto,
+                no_entendidos.intenciones_probables(mensaje),
+                tracker.active_loop.get("name"),
+            )
+        except backend.ErrorBackend:
+            logger.warning("No se pudo registrar el mensaje no entendido de %s", tracker.sender_id, exc_info=True)
+        return []

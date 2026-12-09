@@ -97,19 +97,41 @@ function interactivo(texto, botones) {
   };
 }
 
+function botonesValidos(valor) {
+  return lista(valor).filter((b) => typeof b?.title === 'string' && typeof b?.payload === 'string');
+}
+
+/**
+ * Tarjeta de producto: foto de cabecera, texto y hasta 3 botones en un solo mensaje, para que la foto nunca llegue
+ * después de los botones (Meta descarga las fotos aparte y pueden llegar fuera de orden). Sin foto o con más de
+ * 3 botones, queda como un mensaje interactivo común.
+ */
+function tarjeta({ imagen, texto, botones }) {
+  const opciones = botonesValidos(botones);
+  if (typeof imagen !== 'string' || opciones.length === 0 || opciones.length > MAX_BOTONES) {
+    return opciones.length > 0 ? interactivo(texto, opciones) : mensajeDeTexto(texto);
+  }
+  const mensaje = interactivo(texto, opciones);
+  mensaje.interactive.header = { type: 'image', image: { link: imagen } };
+  return mensaje;
+}
+
 /**
  * Convierte las respuestas de Rasa en mensajes de WhatsApp: hasta 3 botones → botones de respuesta;
  * hasta 10 → lista desplegable; más → texto con las opciones numeradas.
  * Una respuesta `custom` con `adjunto` se convierte en `{ type: 'adjunto' }`: el archivo lo arma el servicio.
+ * Una `custom` con `tarjeta` ({ imagen, texto, botones }) es un mensaje interactivo con foto de cabecera.
  */
 function aMensajesWhatsApp(respuestasRasa) {
   const salida = [];
   for (const respuesta of lista(respuestasRasa)) {
     const texto = typeof respuesta?.text === 'string' ? respuesta.text : '';
-    const botones = lista(respuesta?.buttons).filter((b) => typeof b?.title === 'string' && typeof b?.payload === 'string');
-    const { adjunto, pedido } = respuesta?.custom ?? {};
+    const botones = botonesValidos(respuesta?.buttons);
+    const { adjunto, pedido, tarjeta: datosTarjeta } = respuesta?.custom ?? {};
     if (typeof adjunto === 'string' && typeof pedido === 'string') {
       salida.push({ type: 'adjunto', adjunto: { tipo: adjunto, pedido } });
+    } else if (typeof datosTarjeta?.texto === 'string' && datosTarjeta.texto) {
+      salida.push(tarjeta(datosTarjeta));
     } else if (typeof respuesta?.image === 'string') {
       salida.push({ type: 'image', image: { link: respuesta.image, ...(texto && { caption: recortar(texto, MAX_CUERPO_INTERACTIVO) }) } });
     } else if (botones.length > 0 && botones.length <= MAX_FILAS_LISTA) {

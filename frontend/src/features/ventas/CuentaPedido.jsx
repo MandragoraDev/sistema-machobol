@@ -68,9 +68,11 @@ export default function CuentaPedido({ pedido, rol, onHecho }) {
         </div>
         <p className="text-xs text-stone-600">
           {cuenta.porcentaje_pagado} % pagado ·{' '}
-          {cuenta.anticipo_cubierto
-            ? `anticipo del ${cuenta.anticipo_pct} % cubierto`
-            : `faltan ${formatearBs(aMonto(faltaAnticipo))} Bs para el anticipo del ${cuenta.anticipo_pct} % (${formatearBs(cuenta.anticipo_requerido)} Bs)`}
+          {pedido.estado === 'CANCELADO'
+            ? 'pedido anulado: no recibe pagos'
+            : cuenta.anticipo_cubierto
+              ? `anticipo del ${cuenta.anticipo_pct} % cubierto`
+              : `faltan ${formatearBs(aMonto(faltaAnticipo))} Bs para el anticipo del ${cuenta.anticipo_pct} % (${formatearBs(cuenta.anticipo_requerido)} Bs)`}
         </p>
       </div>
 

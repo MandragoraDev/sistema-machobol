@@ -3,6 +3,7 @@ const env = require('../../config/env');
 const AppError = require('../../utils/AppError');
 const clientesRepository = require('../clientes/clientes.repository');
 const configuracionService = require('../configuracion/configuracion.service');
+const cotizadorRepository = require('../cotizador/cotizador.repository');
 const cotizadorService = require('../cotizador/cotizador.service');
 const { nombreMadera } = require('../../utils/formato');
 const pedidosRepository = require('./pedidos.repository');
@@ -22,7 +23,7 @@ function presentar(p) {
     estado_nombre: p.estado_nombre,
     fase: p.fase_orden ? { orden: p.fase_orden, nombre: p.fase_nombre } : null,
     cliente: { id: p.cliente_id, wa_id: p.wa_id, nombre: p.cliente_nombre, ci_nit: p.ci_nit },
-    producto: { nombre: p.producto, tipo_porton: p.tipo_porton },
+    producto: { nombre: p.producto, tipo_porton: p.tipo_porton, codigo: p.producto_codigo, linea: p.producto_linea },
     ancho_m: p.ancho_m,
     alto_m: p.alto_m,
     area_m2: p.area_m2,
@@ -75,20 +76,10 @@ async function obtenerDelCliente(codigo, waId) {
  * y el de cada accesorio congelados, y la madera que se descontará cuando empiece la producción.
  */
 async function crearPedido(solicitud, { clienteId, canal, usuarioId = null, observaciones = null }) {
-  const cliente = await clientesRepository.buscarPorId(clienteId);
-  if (!cliente) {
-    throw new AppError(404, 'El cliente no existe.');
-  }
+  const cliente = await buscarCliente(clienteId);
   const cotizacion = await cotizadorService.cotizar(solicitud);
-
-  const codigo = await db.withTransaction(async (client) => {
-    const nuevoCodigo = await pedidosRepository.siguienteCodigo(client);
-    await pedidosRepository.anotarCambio(client, {
-      usuarioId,
-      motivo: canal === 'WHATSAPP' ? 'Cotización pedida por WhatsApp' : 'Cotización creada en el panel',
-    });
-    const id = await pedidosRepository.insertar(client, {
-      codigo: nuevoCodigo,
+  return guardarCotizacion(
+    {
       cliente_id: cliente.id,
       producto_id: cotizacion.producto.id,
       ancho_m: cotizacion.ancho_m,
@@ -100,12 +91,63 @@ async function crearPedido(solicitud, { clienteId, canal, usuarioId = null, obse
       total_final: cotizacion.total_final,
       madera_id: cotizacion.madera.id,
       madera_requerida_m2: cotizacion.madera_requerida_m2,
-      canal,
-      creado_por: usuarioId,
       observaciones,
       fuera_ciudad: cotizacion.fuera_ciudad,
+    },
+    cotizacion.adicionales,
+    { canal, usuarioId },
+  );
+}
+
+/**
+ * Cotiza un parque del catálogo por su código y guarda el pedido COTIZADO con el precio fijo vigente congelado.
+ * Un parque no tiene medidas ni descuenta madera al iniciar la producción: la madera la registra el taller.
+ */
+async function crearPedidoParque(codigoParque, { clienteId, canal, usuarioId = null, observaciones = null }) {
+  const cliente = await buscarCliente(clienteId);
+  const parque = await cotizadorRepository.parquePorCodigo(codigoParque);
+  if (!parque) {
+    throw new AppError(404, 'Ese parque no está en el catálogo.');
+  }
+  return guardarCotizacion(
+    {
+      cliente_id: cliente.id,
+      producto_id: parque.id,
+      ancho_m: null,
+      alto_m: null,
+      precio_m2_aplicado: null,
+      subtotal_base: parque.precio_fijo,
+      total_adicionales: 0,
+      total_exacto: parque.precio_fijo,
+      total_final: parque.precio_fijo,
+      madera_id: null,
+      madera_requerida_m2: 0,
+      observaciones,
+      fuera_ciudad: false,
+    },
+    [],
+    { canal, usuarioId },
+  );
+}
+
+async function buscarCliente(clienteId) {
+  const cliente = await clientesRepository.buscarPorId(clienteId);
+  if (!cliente) {
+    throw new AppError(404, 'El cliente no existe.');
+  }
+  return cliente;
+}
+
+/** Guarda la cotización (pedido COTIZADO, con código nuevo) y sus adicionales en una transacción. */
+async function guardarCotizacion(pedido, adicionales, { canal, usuarioId }) {
+  const codigo = await db.withTransaction(async (client) => {
+    const nuevoCodigo = await pedidosRepository.siguienteCodigo(client);
+    await pedidosRepository.anotarCambio(client, {
+      usuarioId,
+      motivo: canal === 'WHATSAPP' ? 'Cotización pedida por WhatsApp' : 'Cotización creada en el panel',
     });
-    await pedidosRepository.insertarAdicionales(client, id, cotizacion.adicionales);
+    const id = await pedidosRepository.insertar(client, { ...pedido, codigo: nuevoCodigo, canal, creado_por: usuarioId });
+    await pedidosRepository.insertarAdicionales(client, id, adicionales);
     return nuevoCodigo;
   });
   return obtener(codigo);
@@ -116,4 +158,4 @@ async function proformaPdf(pedido) {
   return { buffer: await generarProforma(pedido, negocio), nombre: `Proforma ${pedido.codigo}.pdf` };
 }
 
-module.exports = { obtener, obtenerDelCliente, crearPedido, proformaPdf, validoHasta };
+module.exports = { obtener, obtenerDelCliente, crearPedido, crearPedidoParque, proformaPdf, validoHasta };

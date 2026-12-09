@@ -17,7 +17,11 @@ export default function ProgresoFases({ estado, fase }) {
           ? 'Las 11 fases completas'
           : fase
             ? `Fase ${fase.orden}/${TOTAL_FASES} · ${fase.nombre}`
-            : 'Aún sin fase: espera madera'}
+            : estado === 'CANCELADO'
+              ? 'Pedido anulado: no entra a producción'
+              : estado === 'REVISION_STOCK'
+              ? 'Aún sin fase: espera madera'
+              : 'Aún sin fase: la producción empieza tras la reunión y el anticipo'}
       </p>
     </div>
   );

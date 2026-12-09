@@ -83,9 +83,6 @@ nlu:
       - qué modelos de portones tienen
       - hacen portones de madera?
       - hacen portones [corredizos]{"entity": "tipo_porton", "value": "corredizo"}?
-      - hacen parques infantiles?
-      - tienen juegos para niños
-      - venden columpios
       - cuánto cuesta el metro cuadrado
       - cuál es el precio por metro cuadrado
       - a cómo el metro cuadrado
@@ -100,6 +97,93 @@ nlu:
       - qué tipos de madera usan
       - tienen portones de [tajibo](tipo_madera)?
       - cuánto cuesta el metro cuadrado en [cedro](tipo_madera)
+
+  # Parques infantiles: catálogo de precio fijo, con fotos (action_mostrar_parques). Los modelos los nombra
+  # action_mostrar_parque comparando con el catálogo del backend, así que aquí basta con marcar dónde está el nombre.
+  # Si el cliente nombra un modelo ("cotizar el mini kinder"), primero se le muestra (elegir_parque): ve las fotos y el
+  # precio, y lo cotiza con un botón. cotizar_parque es "cotizar este parque": el último que vio.
+  - intent: consultar_parques
+    examples: |
+      - hacen parques infantiles?
+      - tienen juegos para niños
+      - venden columpios
+      - quiero un parque infantil
+      - quiero ver los parques
+      - ver parques
+      - qué parques tienen
+      - que parques tienen
+      - cuánto cuesta un parque infantil
+      - cuanto cuesta un parque
+      - precio de los parques
+      - precios de parques infantiles
+      - cuánto sale un parque
+      - modelos de parques
+      - catálogo de parques
+      - me pasa fotos de los parques
+      - tienen fotos de sus parques?
+      - me interesa un parque infantil
+      - busco un parque para mi casa
+      - quiero un parque para mi patio
+      - un parque para un kinder
+      - necesito juegos para un colegio
+      - parque para un condominio
+      - juegos infantiles de madera
+      - tienen resbalines?
+      - quiero un tobogán para mis hijos
+      - parque con columpios y resbalín
+      - hacen parques municipales?
+      - parques para plazas
+      - información de los parques
+      - info de parques infantiles
+      - qué gamas de parques manejan
+      - quisiera cotizar un parque
+      - cotizar parque infantil
+      - parquecitos para niños
+
+  - intent: elegir_parque
+    examples: |
+      - me interesa el [mini kinder](parque)
+      - quiero ver el [kinder grande](parque)
+      - el [estándar mediano](parque)
+      - muéstreme el [especial mediano](parque)
+      - fotos del [kinder especial](parque)
+      - cuánto cuesta el [municipal mediano](parque)?
+      - y el [kinder mediano](parque)?
+      - [mini kinder](parque)
+      - [estandar grande](parque)
+      - quiero saber del parque [kinder grande](parque)
+      - me gusta el [especial mediano](parque)
+      - tiene fotos del [kinder mediano](parque)?
+      - info del [municipal](parque)
+      - el [estandar mediano](parque) qué incluye?
+      - cuánto es el parque [mini kinder](parque)
+      - quiero ver el [kinder especial](parque)
+      - el [mini](parque) cuánto cuesta
+      - muéstreme el parque [estándar grande](parque)
+      - cotizar el [mini kinder](parque)
+      - quiero cotizar el [kinder grande](parque)
+      - quiero comprar el [especial mediano](parque)
+      - deseo el parque [kinder mediano](parque)
+
+  - intent: cotizar_parque
+    examples: |
+      - quiero cotizar este parque
+      - cotizar este parque
+      - cotíceme ese parque
+      - quiero ese parque
+      - me cotiza el parque
+      - hágame la proforma del parque
+      - quiero la cotización de este parque
+      - me interesa cotizar ese modelo de parque
+      - quiero comprar ese parque
+      - quiero cotizarlo
+      - cotícelo por favor
+      - me lo cotiza
+      - cotizar ese modelo
+      - hágame la cotización de ese parque
+      - quiero la proforma de ese parque
+      - mándeme la cotización de este parque
+      - ese me gusta, cotícelo
 
   - intent: cotizar_porton
     examples: |

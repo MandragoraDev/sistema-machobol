@@ -1,0 +1,157 @@
+const request = require('supertest');
+const app = require('../src/app');
+const env = require('../src/config/env');
+const pagosService = require('../src/modules/pagos/pagos.service');
+const { db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin, crearCliente } = require('./helpers/bd');
+
+afterAll(() => db.pool.end());
+
+const WA_ID = '59171234567';
+
+describeConBD('Catálogo de parques infantiles (Sprint 7)', () => {
+  let admin;
+  let ventas;
+  let taller;
+  let usuarioAdmin;
+
+  const conToken = (token, metodo, ruta) => request(app)[metodo](ruta).set('Authorization', `Bearer ${token}`);
+  const interna = (metodo, ruta) => request(app)[metodo](`/api/internal${ruta}`).set('X-Service-Token', env.serviceToken);
+  const cotizar = (parque, waId = WA_ID) => interna('post', '/cotizaciones/parque').send({ wa_id: waId, parque });
+  const idParque = async (codigo) => (await db.query('SELECT id FROM productos WHERE codigo = $1', [codigo])).rows[0].id;
+
+  beforeAll(async () => {
+    await reiniciarBD();
+    admin = await tokenAdmin();
+    ventas = (await crearUsuarioConToken('VENTAS')).token;
+    taller = (await crearUsuarioConToken('TALLER')).token;
+    usuarioAdmin = (await db.query("SELECT id, nombre, rol FROM usuarios WHERE rol = 'ADMIN' LIMIT 1")).rows[0];
+    await crearCliente(WA_ID);
+  });
+
+  describe('Panel: GET y PUT /api/catalogo/parques', () => {
+    it('todos los roles ven los parques por gama, con sus fotos como rutas del panel', async () => {
+      const res = await conToken(taller, 'get', '/api/catalogo/parques');
+      expect(res.status).toBe(200);
+      expect(res.body).toHaveLength(8);
+      expect(res.body[0]).toMatchObject({
+        codigo: 'MINI_KINDER',
+        nombre: 'Parque Mini Kinder',
+        linea: 'Gama Kinder',
+        precio_fijo: '8000.00',
+        activo: true,
+        fotos: ['/parques/mini-kinder-1.jpg', '/parques/mini-kinder-2.jpg', '/parques/mini-kinder-3.jpg'],
+      });
+      expect(res.body.map((p) => p.linea)).toEqual([
+        ...Array(4).fill('Gama Kinder'), ...Array(3).fill('Estándar / Especial'), 'Parques municipales',
+      ]);
+      expect((await request(app).get('/api/catalogo/parques')).status).toBe(401);
+    });
+
+    it('solo el Admin cambia el precio, la descripción o si se ofrece', async () => {
+      const id = await idParque('KINDER_GRANDE');
+      const res = await conToken(admin, 'put', `/api/catalogo/parques/${id}`).send({ precio_fijo: 46500.5, descripcion: '  Dos torres y puente  ' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ precio_fijo: '46500.50', descripcion: 'Dos torres y puente', fotos: ['/parques/kinder-grande-1.jpg'] });
+
+      expect((await conToken(admin, 'put', `/api/catalogo/parques/${id}`).send({ descripcion: '' })).body.descripcion).toBeNull();
+      expect((await conToken(ventas, 'put', `/api/catalogo/parques/${id}`).send({ precio_fijo: 1 })).status).toBe(403);
+      expect((await conToken(admin, 'put', `/api/catalogo/parques/${id}`).send({ precio_fijo: 0 })).status).toBe(400);
+      expect((await conToken(admin, 'put', `/api/catalogo/parques/${id}`).send({})).status).toBe(400);
+      expect((await conToken(admin, 'put', '/api/catalogo/parques/99999').send({ activo: false })).status).toBe(404);
+      // Un portón no es un parque del catálogo: su precio se fija por madera.
+      const { rows: [porton] } = await db.query("SELECT id FROM productos WHERE tipo_porton = 'CORREDIZO'");
+      expect((await conToken(admin, 'put', `/api/catalogo/parques/${porton.id}`).send({ precio_fijo: 100 })).status).toBe(404);
+    });
+  });
+
+  describe('Asistente: POST /api/internal/cotizaciones/parque', () => {
+    let codigo;
+
+    it('cotiza el parque con su precio fijo y deja el pedido COTIZADO, sin medidas ni madera', async () => {
+      const res = await cotizar('mini_kinder');
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        codigo: expect.stringMatching(/^MCH-\d{4}-\d{4}$/),
+        estado: 'COTIZADO',
+        canal: 'WHATSAPP',
+        cliente: { wa_id: WA_ID },
+        producto: { nombre: 'Parque Mini Kinder', tipo_porton: null, codigo: 'MINI_KINDER', linea: 'Gama Kinder' },
+        ancho_m: null,
+        alto_m: null,
+        precio_m2: null,
+        adicionales: [],
+        subtotal_base: '8000.00',
+        total_exacto: '8000.00',
+        total_final: '8000.00',
+        madera: null,
+        fuera_ciudad: false,
+      });
+      codigo = res.body.codigo;
+    });
+
+    it('si después cambia el precio del catálogo, la cotización conserva el suyo', async () => {
+      await conToken(admin, 'put', `/api/catalogo/parques/${await idParque('MINI_KINDER')}`).send({ precio_fijo: 9000 });
+      const res = await conToken(ventas, 'get', `/api/pedidos/${codigo}`);
+      expect(res.body.total_final).toBe('8000.00');
+      expect((await cotizar('MINI_KINDER')).body.total_final).toBe('9000.00');
+    });
+
+    it('la proforma del parque es un PDF de una página', async () => {
+      const res = await conToken(ventas, 'get', `/api/pedidos/${codigo}/proforma`).buffer(true).parse((r, fin) => {
+        const partes = [];
+        r.on('data', (p) => partes.push(p));
+        r.on('end', () => fin(null, Buffer.concat(partes)));
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(res.body.toString('latin1').match(/\/Type \/Page\b(?!s)/g)).toHaveLength(1);
+    });
+
+    it('un parque inactivo deja de ofrecerse: no aparece en el catálogo del bot y no se cotiza', async () => {
+      await conToken(admin, 'put', `/api/catalogo/parques/${await idParque('ESTANDAR_GRANDE')}`).send({ activo: false });
+      const catalogo = await interna('get', '/catalogo');
+      const codigos = catalogo.body.categorias.flatMap((c) => c.productos.map((p) => p.codigo));
+      expect(codigos).not.toContain('ESTANDAR_GRANDE');
+      expect((await cotizar('ESTANDAR_GRANDE')).status).toBe(404);
+      // En el panel sigue visible, marcado como inactivo.
+      const panel = await conToken(ventas, 'get', '/api/catalogo/parques');
+      expect(panel.body.find((p) => p.codigo === 'ESTANDAR_GRANDE').activo).toBe(false);
+    });
+
+    it.each([
+      ['un modelo que no está en el catálogo', 'MIRADOR', WA_ID, 404],
+      ['un cliente que no está registrado', 'MINI_KINDER', '59170000000', 404],
+      ['un código con caracteres inválidos', 'mini kinder!', WA_ID, 400],
+    ])('responde con error ante %s', async (_caso, parque, waId, status) => {
+      expect((await cotizar(parque, waId)).status).toBe(status);
+    });
+  });
+
+  describe('Venta y producción de un parque', () => {
+    it('Ventas lo ve por su nombre; con el anticipo cubierto entra a producción sin descontar madera', async () => {
+      const { body: { codigo } } = await cotizar('KINDER_ESPECIAL');
+
+      const bandeja = await conToken(ventas, 'get', '/api/ventas/pedidos');
+      expect(bandeja.body.find((p) => p.codigo === codigo).porton).toEqual({
+        producto: 'Parque Kinder Especial', tipo_porton: null, ancho_m: null, alto_m: null,
+      });
+
+      const { rows: [antes] } = await db.query('SELECT sum(stock_actual_m2)::text AS stock FROM inventario_madera');
+      await pagosService.registrar({ pedido: codigo, monto: 7500, metodo: 'EFECTIVO' }, usuarioAdmin);
+      const res = await conToken(admin, 'post', `/api/ventas/pedidos/${codigo}/iniciar-produccion`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ resultado: 'EN_PRODUCCION', pedido: { estado: 'EN_PRODUCCION', fase: { orden: 1 } } });
+
+      const { rows: movimientos } = await db.query(
+        'SELECT 1 FROM movimientos_inventario m JOIN pedidos p ON p.id = m.pedido_id WHERE p.codigo = $1',
+        [codigo],
+      );
+      expect(movimientos).toEqual([]);
+      const { rows: [despues] } = await db.query('SELECT sum(stock_actual_m2)::text AS stock FROM inventario_madera');
+      expect(despues.stock).toBe(antes.stock);
+
+      const tablero = await conToken(taller, 'get', '/api/logistica/tablero');
+      expect(tablero.body.pedidos.find((p) => p.codigo === codigo).porton).toMatchObject({ producto: 'Parque Kinder Especial', madera: null });
+    });
+  });
+});

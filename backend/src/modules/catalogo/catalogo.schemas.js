@@ -10,4 +10,14 @@ const preciosMadera = z
   .partial()
   .refine((cambios) => Object.keys(cambios).length > 0, 'No hay precios que guardar');
 
-module.exports = { id, preciosMadera };
+// Lo que el Admin puede cambiar de un parque. La descripción vacía se guarda como null.
+const cambiosParque = z
+  .object({
+    precio_fijo: decimal(2, { min: 0.01, max: 9_999_999_999.99, mensaje: 'Ingresa el precio del parque en Bs' }),
+    descripcion: z.string().trim().max(500, 'La descripción admite hasta 500 caracteres').transform((t) => t || null).nullable(),
+    activo: z.boolean(),
+  })
+  .partial()
+  .refine((cambios) => Object.keys(cambios).length > 0, 'No hay cambios que guardar');
+
+module.exports = { id, preciosMadera, cambiosParque };

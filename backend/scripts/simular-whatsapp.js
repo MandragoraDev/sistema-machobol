@@ -107,6 +107,7 @@ function mostrar(contenido) {
     console.log(`Bot: ${sangria(contenido.text.body)}`);
   } else if (contenido.type === 'interactive') {
     const { interactive } = contenido;
+    if (interactive.header?.type === 'image') console.log(`Bot: [foto ${interactive.header.image.link}]`);
     console.log(`Bot: ${sangria(interactive.body.text)}`);
     botones = interactive.type === 'button'
       ? interactive.action.buttons.map((b) => b.reply)
@@ -114,7 +115,8 @@ function mostrar(contenido) {
     botones.forEach((b, i) => console.log(`     [${i + 1}] ${b.title}`));
   } else if (contenido.type === 'document' || contenido.type === 'image') {
     const { caption, filename } = contenido[contenido.type];
-    const etiqueta = contenido.type === 'document' ? `PDF «${filename}»` : `imagen «${caption}»`;
+    const { link } = contenido[contenido.type];
+    const etiqueta = contenido.type === 'document' ? `PDF «${filename}»` : `foto ${link ?? `«${caption}»`}`;
     console.log(`Bot: [${etiqueta}]${contenido.archivo_local ? `\n     guardado en ${contenido.archivo_local}` : ''}`);
   } else {
     console.log(`Bot: (${contenido.type}) ${JSON.stringify(contenido[contenido.type])}`);

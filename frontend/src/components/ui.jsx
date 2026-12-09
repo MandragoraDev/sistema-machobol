@@ -65,6 +65,8 @@ const VARIANTES_BOTON = {
   primario: 'bg-primary text-surface hover:bg-primary/90',
   exito: 'bg-accent text-white hover:bg-accent/90',
   secundario: 'border border-primary/30 bg-white text-primary hover:bg-primary/5',
+  // Acciones que no se deshacen (anular un pedido).
+  peligro: 'bg-red-700 text-white hover:bg-red-800',
 };
 
 export function Boton({ variante = 'primario', className = '', ...props }) {

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { claseControl } from '../../components/ui.jsx';
 import { formatearDia, formatearFechaHora, haceDias } from '../../utils/formato.js';
 import EstadoPedido from './EstadoPedido.jsx';
-import { describirPorton } from './porton.js';
+import { describirProducto } from './producto.js';
 
 const FILTROS = [
   { valor: '', texto: 'Todos los estados' },
@@ -29,7 +29,7 @@ function Reuniones({ reuniones, seleccionado, onSeleccionar }) {
               {r.codigo}
             </button>
             <span>{r.cliente.nombre || `+${r.cliente.wa_id}`}</span>
-            <span className="text-stone-600">{describirPorton(r.porton)}</span>
+            <span className="text-stone-600">{describirProducto(r.porton)}</span>
           </li>
         ))}
       </ul>
@@ -61,7 +61,7 @@ export default function CalendarioLogistico({ pedidos, reuniones = [], seleccion
                 <th className="py-2 pr-4 font-medium">Instalación</th>
                 <th className="py-2 pr-4 font-medium">Pedido</th>
                 <th className="py-2 pr-4 font-medium">Cliente</th>
-                <th className="py-2 pr-4 font-medium">Portón</th>
+                <th className="py-2 pr-4 font-medium">Producto</th>
                 <th className="py-2 pr-4 font-medium">Etapa</th>
                 <th className="py-2 pr-4 font-medium">En la etapa</th>
                 <th className="py-2 font-medium">Primer pago</th>
@@ -79,7 +79,7 @@ export default function CalendarioLogistico({ pedidos, reuniones = [], seleccion
                     </button>
                   </td>
                   <td className="min-w-36 py-3 pr-4">{p.cliente.nombre || `+${p.cliente.wa_id}`}</td>
-                  <td className="min-w-44 py-3 pr-4 text-stone-600">{describirPorton(p.porton)}</td>
+                  <td className="min-w-44 py-3 pr-4 text-stone-600">{describirProducto(p.porton)}</td>
                   <td className="py-3 pr-4">
                     <EstadoPedido estado={p.estado} nombre={p.estado_nombre} />
                     {p.fase && p.estado === 'EN_PRODUCCION' && <span className="ml-2 text-xs text-stone-600">Fase {p.fase.orden}: {p.fase.nombre}</span>}

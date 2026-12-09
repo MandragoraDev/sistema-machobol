@@ -43,4 +43,15 @@ async function ultimoEntrante(clienteId) {
   return fila.ultimo;
 }
 
-module.exports = { registrarCliente, registrarEntrante, registrarSaliente, ultimoEntrante };
+/** Un mensaje que el asistente no entendió, con las intenciones más probables según el modelo. */
+async function registrarNoEntendido({ clienteId, texto, intenciones, formulario }) {
+  const { rows: [fila] } = await query(
+    `INSERT INTO mensajes_no_entendidos (cliente_id, texto, intenciones, formulario)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id`,
+    [clienteId, texto, JSON.stringify(intenciones), formulario],
+  );
+  return fila.id;
+}
+
+module.exports = { registrarCliente, registrarEntrante, registrarSaliente, ultimoEntrante, registrarNoEntendido };

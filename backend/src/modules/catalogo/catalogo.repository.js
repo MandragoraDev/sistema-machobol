@@ -7,12 +7,34 @@ async function listarCategorias() {
 
 async function listarProductosActivos() {
   const { rows } = await query(
-    `SELECT id, categoria_id, nombre, tipo_porton, modo_precio, precio_fijo
+    `SELECT id, categoria_id, codigo, nombre, linea, descripcion, tipo_porton, modo_precio, precio_fijo, fotos
      FROM productos
      WHERE activo
      ORDER BY categoria_id, id`,
   );
   return rows;
+}
+
+const COLUMNAS_PARQUE = 'id, codigo, nombre, linea, descripcion, precio_fijo, fotos, activo, actualizado_en';
+
+/** Parques del catálogo (activos e inactivos), en el orden en que se cargaron: el de la lista de precios. */
+async function listarParques() {
+  const { rows } = await query(
+    `SELECT ${COLUMNAS_PARQUE} FROM productos WHERE modo_precio = 'FIJO' AND codigo IS NOT NULL ORDER BY id`,
+  );
+  return rows;
+}
+
+/** Cambia el precio, la descripción o si se ofrece un parque. Devuelve null si no existe. */
+async function actualizarParque(id, cambios) {
+  const columnas = Object.keys(cambios);
+  const { rows } = await query(
+    `UPDATE productos SET ${columnas.map((c, i) => `${c} = $${i + 2}`).join(', ')}
+     WHERE id = $1 AND modo_precio = 'FIJO' AND codigo IS NOT NULL
+     RETURNING ${COLUMNAS_PARQUE}`,
+    [id, ...columnas.map((c) => cambios[c])],
+  );
+  return rows[0] || null;
 }
 
 /** Precios por m² de cada portón según la madera (solo maderas activas). */
@@ -70,6 +92,8 @@ async function preciosDeMadera(maderaId) {
 module.exports = {
   listarCategorias,
   listarProductosActivos,
+  listarParques,
+  actualizarParque,
   listarPreciosPorton,
   listarAccesoriosActivos,
   guardarPrecio,

@@ -7,7 +7,7 @@ const esquemas = require('./ventas.schemas');
 const ventasService = require('./ventas.service');
 
 // Embudo de venta (PLAN §2.5): Admin y Ventas ven las cotizaciones y agendan reuniones.
-// Acordar el precio e iniciar la producción: solo el Admin (los pagos también los registra él, en /api/pagos).
+// Acordar el precio, iniciar la producción y anular el pedido: solo el Admin (los pagos también los registra él, en /api/pagos).
 const router = Router();
 
 router.use(authenticate, authorize('ADMIN', 'VENTAS'));
@@ -36,6 +36,12 @@ router.post('/pedidos/:codigo/iniciar-produccion', authorize('ADMIN'), async (re
   const opciones = validar(esquemas.inicioProduccion, req.body ?? {});
   const { resultado, mensaje } = await ventasService.iniciarProduccion(codigo(req), req.usuario, opciones);
   res.json({ resultado, mensaje, pedido: await logisticaService.detalle(codigo(req)) });
+});
+
+// R-22: anular un pedido antes de la producción, con motivo (solo Admin).
+router.post('/pedidos/:codigo/anular', authorize('ADMIN'), async (req, res) => {
+  await ventasService.anular(codigo(req), validar(esquemas.anulacion, req.body), req.usuario);
+  res.json(await logisticaService.detalle(codigo(req)));
 });
 
 module.exports = router;

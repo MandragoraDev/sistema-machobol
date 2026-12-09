@@ -86,6 +86,33 @@ describe('aMensajesWhatsApp', () => {
     expect(texto.text.body).toMatch(/^Elija\n1\. Opción 1\n/);
   });
 
+  it('tarjeta de un parque: foto de cabecera, texto y botones en un solo mensaje', () => {
+    const botones = [
+      { title: 'Cotizar este parque', payload: '/cotizar_parque{"parque": "MINI_KINDER"}' },
+      { title: 'Ver otros parques', payload: '/consultar_parques' },
+    ];
+    const [tarjeta] = aMensajesWhatsApp([{ custom: { tarjeta: { imagen: 'https://ejemplo.bo/mini-1.jpg', texto: '*Parque Mini Kinder*', botones } } }]);
+    expect(tarjeta).toEqual({
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        header: { type: 'image', image: { link: 'https://ejemplo.bo/mini-1.jpg' } },
+        body: { text: '*Parque Mini Kinder*' },
+        action: {
+          buttons: [
+            { type: 'reply', reply: { id: '/cotizar_parque{"parque": "MINI_KINDER"}', title: 'Cotizar este parque' } },
+            { type: 'reply', reply: { id: '/consultar_parques', title: 'Ver otros parques' } },
+          ],
+        },
+      },
+    });
+    // Sin foto (un parque sin fotos todavía): botones comunes. Sin botones: texto.
+    const [sinFoto] = aMensajesWhatsApp([{ custom: { tarjeta: { imagen: null, texto: 'Parque', botones } } }]);
+    expect(sinFoto.interactive.header).toBeUndefined();
+    expect(aMensajesWhatsApp([{ custom: { tarjeta: { imagen: 'https://ejemplo.bo/x.jpg', texto: 'Parque', botones: [] } } }]))
+      .toEqual([{ type: 'text', text: { body: 'Parque', preview_url: false } }]);
+  });
+
   it('imágenes y respuestas sin contenido utilizable', () => {
     expect(aMensajesWhatsApp([{ image: 'https://ejemplo.bo/p.png' }])).toEqual([{ type: 'image', image: { link: 'https://ejemplo.bo/p.png' } }]);
     expect(aMensajesWhatsApp([{ custom: { algo: 1 } }])).toEqual([]);

@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 1 de diciembre de 2026 (Sprint 6 terminado, Sprint 7 pendiente).
+**Fecha de corte:** 9 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento y registro de no entendidos: secciones 12 a 19).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -90,9 +90,11 @@ producción y el saldo.
   internet.
 
 **Resultados del NLU:**
-- 13 intenciones y 417 ejemplos de entrenamiento.
-- Validación cruzada de 5 particiones: **F1 de intenciones = 0,918**.
-- Las métricas completas y la figura están en `docs/Diccionario_de_datos_y_validacion_NLU.docx`.
+- 16 intenciones y 488 ejemplos de entrenamiento, con las 3 intenciones de parques (02/12/2026).
+- Validación cruzada de 5 particiones: **F1 de intenciones = 0,918** (mínimo 0,85) y F1 de entidades = 0,872. La
+  intención más baja es `consultar_productos`, con 0,833.
+- El documento `docs/Diccionario_de_datos_y_validacion_NLU.docx` todavía tiene las cifras anteriores (13 intenciones):
+  hay que regenerarlo.
 
 **Mantenimiento:**
 - Cada conversación real queda guardada, así que el modelo se puede seguir entrenando con frases que el asistente no
@@ -156,7 +158,7 @@ un número propio del negocio, un método de pago y la verificación del negocio
 - Historial: en desarrollo se usó PostgreSQL local; del 18 al 26/11 funcionó en Supabase São Paulo.
 
 **Estructura:**
-- 16 tablas del sistema, creadas con **9 migraciones versionadas**. Supabase muestra 17 porque cuenta también
+- 17 tablas del sistema, creadas con **11 migraciones versionadas**. Supabase muestra 18 porque cuenta también
   `pgmigrations`, la tabla de control donde la herramienta de migraciones anota cuáles ya se aplicaron (no es parte del
   modelo de datos ni del diccionario).
 - Tablas nuevas:
@@ -244,9 +246,11 @@ alcanza, porque Rasa solo usa unos 910 MB.
 | Pantalla | Rol | Qué hace |
 |---|---|---|
 | Dashboard | Todos (distinto por rol) | Ventas (reuniones por agendar y próximas, cobrado en el mes), pedidos en curso, agenda de reuniones, madera y últimos movimientos |
-| Ventas | Admin, Ventas | Bandeja de reuniones, agendar, precio acordado, pagos, iniciar producción (con motivo si falta el anticipo) |
+| Ventas | Admin, Ventas | Bandeja de reuniones, agendar, precio acordado, pagos, iniciar producción (con motivo si falta el anticipo), anular pedido (solo Admin, con motivo) y filtro de anulados |
 | Logística | Todos | Calendario de reuniones e instalaciones, tablero por fases, ficha del pedido (venta, pagos, etapa, historial) |
+| Parques infantiles | Todos (solo el Admin edita) | Catálogo de parques con fotos, gama y precio; el Admin cambia precios y descripciones y decide qué modelos ofrece el asistente |
 | Inventario | Todos (lo que cada uno puede editar depende de su rol) | Madera y stock |
+| Reportes | Admin | Cobros, pedidos y consumo de madera en un rango de fechas, con totales; exporta a Excel (CSV) y PDF |
 | Usuarios | Admin | Gestión de usuarios y resumen de qué puede hacer cada rol |
 | Configuración | Admin | Datos del negocio que responde el asistente, anticipo, número para avisos y estado del sistema (API y base de datos) |
 
@@ -257,15 +261,20 @@ alcanza, porque Rasa solo usa unos 910 MB.
 **Afecta a:** capítulo de pruebas y resultados.
 
 **Pruebas automatizadas:**
-- **Backend:** 158 pruebas automatizadas en 17 suites (Jest + Supertest), todas aprobadas. Incluyen:
+- **Backend:** 220 pruebas automatizadas en 21 suites (Jest + Supertest), todas aprobadas. Incluyen:
   - la concurrencia por la última madera;
   - la inmutabilidad de pagos e historial;
   - la firma de los webhooks;
   - la ventana de 24 h y las plantillas;
-  - los avisos al encargado.
-- **Asistente:** 39 pruebas unitarias de las acciones, todas aprobadas. La validación de los datos de entrenamiento de
+  - los avisos al encargado;
+  - el catálogo de parques: cotización a precio fijo, modelos inactivos y producción sin descuento de madera;
+  - la anulación de pedidos: estados permitidos, pagos vigentes, permisos y anulaciones simultáneas;
+  - los reportes: totales, borde del rango en hora de Bolivia, CSV, PDF y acceso solo del Administrador;
+  - los indicadores de la tesis, con conversaciones de tiempos conocidos, y la transacción de solo lectura;
+  - el registro de mensajes no entendidos.
+- **Asistente:** 62 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La validación de los datos de entrenamiento de
   Rasa no encontró conflictos entre historias.
-- **NLU:** F1 de intenciones de 0,918 (sección 2).
+- **NLU:** F1 de intenciones de 0,918 con las 16 intenciones (sección 2).
 
 **Verificación del sistema desplegado:**
 - redirección de HTTP a HTTPS;
@@ -299,7 +308,7 @@ alcanza, porque Rasa solo usa unos 910 MB.
 | 5 | Cerrado el 25/11/2026 | — |
 | 6, parte A | 25/11/2026 | Venta con reunión, anticipo, pagos, configuración del negocio, avisos |
 | 6, parte B | 26/11 al 01/12/2026 | Despliegue en AWS, WhatsApp real, plantillas, política de privacidad |
-| 7 (propuesto) | — | Pruebas finales, catálogo de parques infantiles, reentrenamiento, limpieza de datos de prueba y documentación final |
+| 7 | 02/12 al 23/12/2026 (propuesto) | Catálogo de parques infantiles (listo el 02/12), pruebas finales, reentrenamiento, limpieza de datos de prueba y documentación final |
 
 ---
 
@@ -312,6 +321,441 @@ alcanza, porque Rasa solo usa unos 910 MB.
 - **Casos de uso:**
   - quitar "pagar reserva por QR";
   - agregar "solicitar reunión", "hablar con un asesor", "agendar reunión", "acordar precio", "registrar / anular
-    pago", "iniciar producción" y "configurar datos del negocio".
-- **Modelo entidad-relación:** con `pagos` y `configuracion_negocio`; sin `pagos_qr`.
+    pago", "iniciar producción", "configurar datos del negocio", "ver parques y cotizar un parque", "administrar el
+    catálogo de parques", "anular pedido" y "generar reportes".
+- **Modelo entidad-relación:** con `pagos` y `configuracion_negocio`; sin `pagos_qr`. En `productos`, las columnas nuevas
+  `codigo`, `linea` y `fotos` (sección 12).
 - **Cronograma:** sección 10.
+
+---
+
+## 12. Catálogo de parques infantiles (Sprint 7)
+
+**Afecta a:** alcance (productos que vende el sistema), casos de uso, diseño del asistente, modelo de datos e interfaz.
+
+**Qué cambió:**
+- El cotizador por m² es solo para portones. Los parques se venden desde un **catálogo de precio fijo, con fotos**.
+- Los parques con accesorios de fibra y los miradores no están en el catálogo: los cotiza un asesor según lo que pida
+  el cliente o su presupuesto (opción "Hablar con asesor").
+
+**Modelos del catálogo** (lista de precios de gerencia, 02/12/2026; precios referenciales):
+
+| Gama | Modelo | Precio (Bs) |
+|---|---|---|
+| Gama Kinder | Mini Kinder | 8.000 |
+| Gama Kinder | Kinder Especial | 15.000 |
+| Gama Kinder | Kinder Mediano | 25.000 |
+| Gama Kinder | Kinder Grande | 45.000 |
+| Estándar / Especial | Estándar Mediano | 20.000 |
+| Estándar / Especial | Estándar Grande | 28.000 |
+| Estándar / Especial | Especial Mediano | 22.000 |
+| Parques municipales | Municipal Mediano (con resbalines de plancha) | 58.000 |
+
+**En WhatsApp:**
+1. El cliente pulsa **Ver parques** (en el saludo o en el catálogo) o escribe algo como "quiero un parque para el
+   kinder".
+2. El asistente envía la lista por gama, con los precios, y el cliente elige un modelo.
+3. Llegan hasta 3 fotos del parque y una tarjeta con su precio y tres botones: **Cotizar este parque**, **Ver otros
+   parques** y **Hablar con asesor**. También entiende el modelo escrito a mano ("y el municipal?").
+4. Al cotizar se crea el pedido, llega la proforma en PDF y se ofrece la reunión con un asesor, igual que con un portón.
+   El precio final, el lugar de instalación y el traslado se acuerdan en la reunión.
+
+**En el panel:** pantalla **Parques infantiles** con las fotos, la gama y el precio de cada modelo.
+- La ven todos los roles; Ventas la puede usar en las reuniones.
+- Solo el Admin cambia precios y descripciones, y decide qué modelos ofrece el asistente.
+- Las cotizaciones ya hechas conservan su precio.
+
+**Datos:**
+- Migración 10: `productos` suma `codigo` (el que usan los botones del asistente, p. ej. `MINI_KINDER`), `linea` (la
+  gama) y `fotos` (rutas de las fotos).
+- Los 8 modelos se cargan con los datos base (seed).
+- Las fotos son copias livianas (1.280 px como máximo, sin metadatos de ubicación) que se publican junto con el panel.
+  Meta las descarga por HTTPS para enviarlas.
+
+**Producción e inventario:** un parque no descuenta madera automáticamente al iniciar la producción, porque su consumo
+depende del modelo. La madera usada se registra con un ajuste de inventario. Si el negocio define los m² de cada modelo,
+el descuento puede automatizarse como en los portones.
+
+**Pruebas:**
+- 12 pruebas nuevas del backend, entre ellas:
+  - la cotización a precio fijo;
+  - que un modelo inactivo no se ofrezca;
+  - que el precio de una cotización no cambie después;
+  - la proforma del parque;
+  - la producción sin descuento de madera.
+- 12 pruebas nuevas del asistente: reconocer el modelo que nombra el cliente, sin confundir "kinder especial" con
+  "especial mediano", y los límites de WhatsApp en listas y botones.
+- NLU reentrenado con 3 intenciones nuevas (`consultar_parques`, `elegir_parque`, `cotizar_parque`) y la entidad
+  `parque`. F1 de intenciones: 0,918 en total; `elegir_parque` 1,000, `cotizar_parque` 0,971 y `consultar_parques`
+  0,928.
+- Conversación completa con el simulador: lista → fotos → cotización → reunión solicitada.
+
+---
+
+## 13. Anulación de pedidos (R-22, historia de usuario 19)
+
+**Afecta a:** requisitos funcionales, casos de uso ("anular pedido"), diagrama de estados del pedido, reglas de negocio
+y matriz de permisos por rol.
+
+**Qué cambió:**
+- El estado `CANCELADO` ya existía, pero ninguna acción lo aplicaba. Ahora el Administrador anula un pedido desde su
+  ficha, con un **motivo obligatorio** que queda en el historial inmutable con la fecha, la hora y su nombre.
+- **Solo antes de la producción:** desde Cotizado, Reunión solicitada, Reunión agendada o Revisión de stock. Una vez
+  iniciada la producción ya no se puede anular.
+- **Pagos:** si el pedido tiene pagos sin anular, se rechaza con un mensaje que lo explica. Primero se anulan los pagos,
+  cada uno con su motivo (por ejemplo, "devolución del anticipo").
+- **Madera:** en esos estados todavía no se descontó (la salida de inventario se registra al pasar a producción), así
+  que anular no toca el inventario. Una prueba automática lo verifica, y el servidor además rechaza anular un pedido
+  que tenga una salida de madera.
+- **Concurrencia optimista:** la ficha envía el estado que mostraba. Si el pedido cambió mientras tanto (por ejemplo,
+  alguien inició la producción), la anulación se rechaza y pide actualizar la ficha.
+- **Ventas y Taller** no ven el botón, y la API les responde 403.
+- Un pedido anulado no recibe pagos ni reuniones y no entra a producción. El cliente tampoco puede pedir la reunión
+  desde el asistente.
+- En **Ventas**, los anulados no aparecen en la bandeja; se ven con el filtro "Anulados".
+- Ventas ya no figura con permiso de "cancelar" en la matriz de roles: anular es solo del Administrador.
+- **Sin aviso al cliente:** anular no le envía ningún WhatsApp (decisión del 9 de diciembre). Es una acción interna;
+  si corresponde, el asesor habla con el cliente.
+
+**Arreglo de concurrencia encontrado al probarlo:**
+- Al bloquear un pedido (`SELECT … FOR UPDATE`) con la consulta que une el pedido con su estado, PostgreSQL descartaba la
+  fila si otra transacción cambiaba el estado mientras se esperaba el candado, y la API respondía "no existe".
+- Ahora primero se bloquea el pedido y después se lee con sus datos.
+- Esto vale para todas las operaciones que bloquean un pedido: pagos, inicio de producción, avance de fases y
+  anulación.
+
+**Cifras nuevas:**
+- **Endpoint:** `POST /api/ventas/pedidos/:codigo/anular` (solo Administrador). `GET /api/ventas/pedidos` acepta
+  `?estado=CANCELADO`.
+- **Migraciones:** ninguna (siguen siendo 10).
+- **Pruebas del backend:** 184 en 19 suites; 12 nuevas, una por regla. Cubren:
+  - los cuatro estados anulables y que la madera no cambia;
+  - el motivo obligatorio y los permisos;
+  - los pagos vigentes y una vez iniciada la producción;
+  - la ficha desactualizada y dos anulaciones simultáneas;
+  - que un pedido anulado no se reactive y el filtro de Ventas.
+- **Pruebas del asistente:** 51, sin cambios.
+
+---
+
+## 14. Reportes básicos (R-16, historia de usuario 14)
+
+**Afecta a:** requisitos funcionales, casos de uso ("generar reportes"), interfaz (pantalla nueva) y matriz de permisos.
+
+**Qué cambió:**
+- Pantalla nueva **Reportes**, solo para el Administrador. Ventas y Taller no la ven en el menú, y la API les responde
+  403.
+- Se elige el reporte y un rango de fechas (por defecto, el mes actual), con botones "Este mes" y "Mes anterior".
+- Los días se toman completos en **hora de Bolivia**: un pago registrado a las 23:45 del 30 de noviembre cuenta en
+  noviembre, aunque en UTC ya sea 1 de diciembre.
+- La vista previa muestra los totales, el detalle y una nota que explica cómo se calcula cada cifra. Lo que se ve es
+  exactamente lo que se exporta.
+- **Exportación:** a **Excel (CSV)** y a **PDF**.
+  - El CSV usa UTF-8 con BOM, separador ";" y coma decimal, para que Excel en español abra bien las tildes y tome las
+    cifras como números.
+  - El PDF tiene el mismo estilo que la proforma: hoja horizontal y encabezado de tabla repetido en cada página
+    numerada.
+
+**Los tres reportes:**
+
+| Reporte | Qué lista | Totales |
+|---|---|---|
+| Cobros | Pagos registrados en el rango: fecha, pedido, cliente, método, monto, referencia, quién lo registró y, si se anuló, el motivo | Por método de pago, total cobrado y, aparte, los anulados (no suman) |
+| Pedidos | Pedidos creados en el rango: código, fecha, cliente, producto (portón con medidas y madera, o parque), estado actual, precio referencial, precio acordado, pagado y saldo | Por estado, y total sin los anulados (un anulado tiene saldo 0) |
+| Consumo de madera | m² que salieron del inventario por tipo de madera: lo que descontaron los pedidos al iniciar su producción y lo que restaron los ajustes manuales | m² por pedidos, cantidad de pedidos, m² por ajustes y total |
+
+**De dónde salen los datos:**
+- **Cobros:** la tabla `pagos`.
+- **Pedidos:** `pedidos`, con sus pagos vigentes.
+- **Consumo de madera:** `movimientos_inventario`.
+  - Cada pedido deja una salida (tipo `SALIDA`, con el pedido) cuando inicia su producción.
+  - Los ajustes que restaron stock quedan como `AJUSTE` con cantidad negativa.
+  - Se suman aparte porque un parque no descuenta madera solo: su madera se registra con un ajuste.
+
+**Cifras nuevas:**
+- **Endpoints** (solo Administrador):
+  - `GET /api/reportes/:tipo?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (vista previa; `tipo` = `cobros`, `pedidos` o
+    `madera`);
+  - `GET /api/reportes/:tipo/csv` y `GET /api/reportes/:tipo/pdf`.
+- **Migraciones:** ninguna (siguen siendo 10).
+- **Pruebas del backend:** 199 en 20 suites; 15 nuevas. Cubren:
+  - los totales de cada reporte con datos conocidos;
+  - los pagos anulados;
+  - el borde del rango en hora de Bolivia;
+  - el formato del CSV (BOM, separador, coma decimal y comillas);
+  - el PDF de varias páginas;
+  - las fechas inválidas;
+  - el acceso denegado a Ventas y Taller.
+- **Pruebas del asistente:** 51, sin cambios.
+
+---
+
+## 15. Guía de pruebas de aceptación (UAT) para la validación
+
+**Afecta a:** capítulo de pruebas (plan de pruebas de aceptación) y cronograma del Sprint 7.
+
+**Qué cambió:**
+- La guía [docs/UAT_MACHOBOL.md](UAT_MACHOBOL.md) se prepara para la validación con el personal y con clientes, del 14 al
+  23 de diciembre, sobre el **sistema desplegado**: el panel en https://machobol.duckdns.org y el asistente en el
+  WhatsApp del negocio.
+- **UAT-01** (acceso) comprueba el login y la conexión segura: http:// redirige a https://.
+- **UAT-07** (asistente) se hace desde un WhatsApp real.
+- Los dos conservan su variante local como nota.
+- La preparación indica:
+  - qué versión anotar (el commit del servidor);
+  - que el número de prueba de Meta solo responde a los números autorizados (máximo 5);
+  - que los datos de prueba se crean conversando con el asistente, no con scripts de demostración sobre la base de
+    producción, y se limpian al terminar.
+
+**Casos nuevos (12):**
+- **Anulación de pedidos (UAT-26 a 31):**
+  - anular con motivo y verificar el historial, el filtro "Anulados" y que la madera no cambia;
+  - intentar sin motivo;
+  - intentar con un pago vigente;
+  - que no se ofrezca en producción;
+  - que Ventas y Taller no vean el botón;
+  - una ficha desactualizada en otra pestaña.
+- **Reportes (UAT-32 a 37):**
+  - filtrar por rango;
+  - comparar los totales con lo registrado en las fichas y en el inventario;
+  - exportar a Excel y a PDF;
+  - que Ventas y Taller no accedan.
+
+**Cifras nuevas:**
+
+| Módulo | Casos |
+|---|---|
+| Logística y trazabilidad | 9 |
+| Asistente (WhatsApp) | 6 |
+| Anulación de pedidos | 6 |
+| Reportes | 6 |
+| Acceso | 3 |
+| Inventario | 2 |
+| Catálogo (maderas y parques) | 2 |
+| Pagos | 2 |
+| Ventas | 1 |
+| **Total** | **37** |
+
+- **Endpoints, migraciones y pruebas automatizadas:** sin cambios (199 del backend y 51 del asistente).
+
+---
+
+## 16. Pruebas de estrés y de resistencia (objetivo específico 6, R-14)
+
+**Afecta a:** capítulo de pruebas (pruebas no funcionales), cumplimiento del objetivo específico 6 y del requisito R-14.
+Hasta ahora solo había pruebas de carga (`npm run pruebas:rendimiento`).
+
+**Qué cambió:** script nuevo `npm run pruebas:estres`, con [autocannon](https://github.com/mcollina/autocannon).
+- **Estrés:** sube las conexiones simultáneas por niveles (10, 25, 50, 100, 200 y 400; 20 s cada uno) contra tres
+  endpoints:
+  - la salud de la API y la base;
+  - el cálculo de una cotización;
+  - el webhook de WhatsApp, con una firma HMAC válida y un identificador de mensaje distinto en cada solicitud, como
+    los que envía Meta.
+- **Resistencia:** mantiene una carga moderada durante 5 minutos (10 conexiones por endpoint, los tres a la vez) y mide
+  cada minuto por separado, junto con la memoria de la API, para ver si el sistema se degrada con el tiempo.
+- **Seguridad:** levanta su propia API contra una base **local** y se niega a correr contra otra.
+  - WhatsApp queda en modo simulado, así que no sale ningún mensaje.
+  - Rasa queda apagado: el webhook se mide hasta su respuesta 200; la respuesta del bot sigue en segundo plano.
+- **Informe:** se guarda en Markdown y escribe las definiciones que usa:
+  - **fallidas** = (errores, incluidos los timeouts de 10 s, + respuestas que no son 2xx) / (respuestas + errores);
+  - **punto de quiebre** = el primer nivel con más de 1 % de fallidas **o** con el p97,5 por encima del doble del
+    umbral de aceptación (2 × 500 ms);
+  - **resistencia estable** = ninguna ventana quiebra, el p97,5 final no supera 1,5 veces el inicial y la API sigue
+    respondiendo;
+  - **integridad del webhook** = cada mensaje aceptado con 200 quedó registrado en la base.
+
+**Resultados** (5 de diciembre de 2026; equipo de desarrollo: Ryzen 5 5600G, 12 hilos, 32 GB, PostgreSQL local; el
+cliente de carga y la API corren en el mismo equipo):
+
+| Conexiones | Salud: sol./s · p97,5 | Cotización: sol./s · p97,5 | Webhook: sol./s · p97,5 |
+|---|---|---|---|
+| 10 | 6.988 · 1 ms | 1.998 · 6 ms | 1.970 · 7 ms |
+| 25 | 7.723 · 4 ms | 1.931 · 16 ms | 1.844 · 22 ms |
+| 50 | 7.637 · 9 ms | 1.873 · 32 ms | 1.931 · 76 ms |
+| 100 | 6.932 · 21 ms | 1.933 · 63 ms | 1.856 · 148 ms |
+| 200 | 7.713 · 31 ms | 1.975 · 122 ms | 1.969 · 152 ms |
+| 400 | 7.446 · 84 ms | 2.095 · 242 ms | 2.061 · 331 ms |
+
+- **Sin punto de quiebre hasta 400 conexiones** en los tres endpoints, con **0 % de solicitudes fallidas**.
+- La capacidad de los endpoints que usan la base se estabiliza en unas **2.000 solicitudes por segundo**. A partir de
+  ahí, más conexiones solo aumentan la espera: a 400 conexiones, el p97,5 sigue por debajo de 350 ms, lejos del límite
+  de 1.000 ms.
+- **Resistencia: estable.**
+  - Las 5 ventanas sin fallas y con la memoria de la API plana (unos 505 MB): no hay fuga.
+  - En los minutos 3 y 4 el rendimiento bajó a la mitad (p97,5 de hasta 250 ms en la cotización) y en el 5 se
+    recuperó. Coincide con el mantenimiento automático de PostgreSQL (autovacuum) sobre la tabla de mensajes, que la
+    misma prueba llevó a unas 960.000 filas.
+- **Integridad:** los 355.390 webhooks aceptados quedaron registrados, y además todos recibieron su respuesta en segundo
+  plano.
+
+**Limitaciones:**
+- Son cifras del equipo de desarrollo. El servidor desplegado (EC2 t3.small, 2 vCPU y 2 GB) tiene menos recursos;
+  medirlo es tarea del Sprint 7.
+- El volumen probado (unas 2.000 solicitudes por segundo) supera en varios órdenes de magnitud el tráfico esperado de
+  MACHOBOL.
+
+**Cifras nuevas:**
+- **Endpoints:** sin cambios.
+- **Migraciones:** sin cambios (10).
+- **Pruebas automatizadas:** sin cambios (199 del backend y 51 del asistente en este punto).
+- **Script nuevo:** `npm run pruebas:estres`.
+
+---
+
+## 17. Indicadores de la tesis calculados con los datos del sistema
+
+**Afecta a:** capítulo de resultados (Tablas 3 y 4: valores "después"), metodología de medición de los indicadores.
+
+**Qué cambió:** script nuevo `npm run indicadores -- --desde AAAA-MM-DD --hasta AAAA-MM-DD`.
+- **Seguridad:** corre en **una transacción de solo lectura** (`REPEATABLE READ READ ONLY`). PostgreSQL rechaza
+  cualquier escritura, así que se puede correr contra la base de producción, y además todos los datos salen de la
+  misma foto. Una prueba automática lo verifica.
+- **Salida:** un informe en Markdown con cada indicador, su definición y su resultado, para copiar a la tesis, y un CSV
+  con los mensajes que el asistente no entendió.
+- **Valores reales:** salen de correrlo contra Supabase después de la validación (por ejemplo, del 14 al 23 de
+  diciembre).
+
+**Definiciones** (el rango toma días completos en hora de Bolivia):
+
+| Indicador | Definición | Cálculo |
+|---|---|---|
+| **I2, Tabla 3:** tiempo de respuesta del agente | Segundos desde que el sistema recibe un mensaje de un cliente hasta la siguiente respuesta saliente al mismo cliente | Se excluyen las plantillas de aviso (las inicia el sistema, no responden a un mensaje). Sin respuesta en 10 minutos, el mensaje se informa aparte. Se dan promedio, mediana, percentil 95 y n |
+| **I1, Tabla 4:** tiempo de generación de una cotización | Desde el inicio de la conversación que terminó en un pedido hasta que se creó el pedido y se envió su proforma | **Inicio de la conversación:** el primer mensaje del cliente, o el primero tras 2 horas sin escribir (la misma regla de sesión del asistente). **Fin:** el envío del documento «Proforma <código>.pdf». Solo pedidos de WhatsApp; los que no tienen proforma se informan aparte |
+| **I2, Tabla 4:** índice de quiebres de stock | Porcentaje de los pedidos que intentaron iniciar la producción y quedaron en revisión de stock | Intento = paso de la venta a «En producción» o a «Revisión de stock», según el historial. Quiebre = pasó alguna vez por «Revisión de stock». Cada pedido cuenta una vez, en el período de su primer intento |
+| **I3, Tabla 4:** pedidos con trazabilidad completa | Porcentaje de los pedidos creados en el período cuyo historial registra cada cambio de estado y de fase, sin saltos | Ver las cuatro condiciones debajo de esta tabla |
+
+**Condiciones de la trazabilidad completa (I3):**
+1. El historial tiene el registro de alta.
+2. Cada registro parte del estado y la fase en que terminó el anterior.
+3. Las fases cambian de a una (y al entrar a producción, a la fase 1).
+4. El último registro coincide con el estado y la fase actuales.
+
+**Datos de contexto que también informa:** conversaciones, clientes únicos, mensajes entrantes y salientes (y cuántos
+son plantillas), y pedidos por producto, por canal y anulados.
+
+**Mensajes no entendidos (para reentrenar):**
+- Se exportan a CSV, sin teléfonos (el cliente va con su número interno), con columnas vacías para proponer y aprobar
+  la intención.
+- Ese CSV alimenta el procedimiento de reentrenamiento (sección 18).
+
+**Cómo se registran hoy las fallas del asistente** (lo que se encontró al revisarlo):
+- Los **avisos al encargado** ("el asistente no pudo responder a un cliente") **no se guardan en la base**: quedan solo
+  en el log de la API, que Docker rota.
+- Lo que sí queda es la **respuesta al cliente**, guardada en `mensajes_whatsapp`:
+  - «Disculpe, no le entendí», cuando la confianza de la intención queda bajo el umbral (`nlu_fallback`);
+  - «Disculpe, en este momento no puedo responderle», cuando Rasa no respondió.
+  - Con eso se reconocen hoy.
+- **Limitaciones:**
+  - la frase «Disculpe, no le entendí.» también aparece dentro de un formulario cuando la intención sí se entendió,
+    pero el mensaje no traía el dato pedido;
+  - no se guarda qué intención detectó el modelo ni con qué confianza, porque Rasa guarda las conversaciones solo en
+    memoria.
+
+**Propuesta para registrarlas mejor:** se eligió la **opción A** (9 de diciembre); está implementada (sección 19).
+- **Opción A, recomendada:**
+  - Al caer en `nlu_fallback`, el asistente ejecuta una acción que envía a la API la frase y las tres intenciones
+    más probables con su confianza. Quedan en una tabla nueva, `mensajes_no_entendidos`, con una migración.
+  - Registra exactamente las frases no entendidas, y no cambia la seguridad de Rasa.
+  - Exige reentrenar, porque cambia una regla.
+- **Opción B:**
+  - Guardar en cada mensaje entrante la intención y la confianza que detectó Rasa (dos columnas nuevas), leyéndolas de
+    su API después de cada respuesta.
+  - Mide todos los mensajes y no exige reentrenar.
+  - Pero hay que habilitar la API de Rasa (`--enable-api`, con token, solo en la red interna).
+
+**Cifras nuevas:**
+- **Endpoints:** sin cambios.
+- **Migraciones:** sin cambios (10).
+- **Pruebas del backend:** 214 en 21 suites; 15 nuevas, sobre conversaciones con tiempos conocidos. Cubren cada
+  indicador, la revisión de trazabilidad (completa y con cada tipo de falla), las estadísticas, el CSV sin teléfonos y
+  que la transacción rechaza escrituras.
+- **Pruebas del asistente:** 51 en este punto.
+- **Script nuevo:** `npm run indicadores`.
+
+---
+
+## 18. Procedimiento de reentrenamiento del NLU con conversaciones reales
+
+**Afecta a:** mantenimiento del asistente, metodología de mejora continua del NLU y plan de trabajo posterior a la
+validación.
+
+**Qué cambió:** queda preparado y documentado el procedimiento
+([docs/REENTRENAMIENTO_NLU.md](REENTRENAMIENTO_NLU.md)). Se aplicará cuando haya conversaciones reales de clientes:
+después de la validación del 14 al 23 de diciembre y, luego, de forma periódica.
+
+**Pasos:**
+1. **Exportar** las frases no entendidas del período con `npm run indicadores` (sección 17). El CSV no lleva
+   teléfonos.
+2. **Proponer:** el asistente de código propone, para cada frase, una de las intenciones del asistente (o "ninguna",
+   si no debe entrenarse) y explica por qué.
+3. **Aprobar:** el responsable del proyecto revisa las propuestas y marca en el CSV las que acepta. **Ninguna frase
+   entra al entrenamiento sin aprobación.**
+4. **Agregar:** `scripts/agregar_ejemplos.py` incorpora a `data/nlu.yml` solo las frases aprobadas.
+   - Descarta las que ya existen en cualquier intención y las intenciones inexistentes, y explica cada descarte.
+   - Conserva la forma en que escriben los clientes: faltas, abreviaturas, sin tildes.
+5. **Validar:**
+   - comprobación de los datos (`rasa data validate`), reentrenamiento y validación cruzada de 5 particiones;
+   - `scripts/resumen_validacion.py` exige un **F1 ponderado de intenciones de al menos 0,85** y compara cada
+     intención con la validación anterior;
+   - si no se cumple, el modelo no se despliega.
+6. **Registrar y desplegar:** commit de los ejemplos y de las cifras nuevas, y despliegue del modelo.
+
+**Línea base:** F1 ponderado de intenciones de **0,918**, con 16 intenciones y 488 ejemplos (validación cruzada del 2
+de diciembre de 2026).
+
+**Cifras nuevas:**
+- **Endpoints y migraciones:** sin cambios.
+- **Pruebas del asistente:** 58; 7 nuevas. Cubren:
+  - que se agreguen solo las frases aprobadas, en su intención y sin alterar el resto del archivo;
+  - los descartes de repetidas e intenciones inexistentes;
+  - el modo de simulación;
+  - un CSV guardado desde Excel;
+  - el umbral de 0,85.
+- **Pruebas del backend:** 214, sin cambios.
+
+---
+
+## 19. Registro de los mensajes que el asistente no entiende
+
+**Afecta a:** diseño del asistente (manejo de mensajes no entendidos), modelo de datos (tabla nueva), mantenimiento del
+NLU y medición de la calidad del asistente.
+
+**Qué cambió** (opción A de la sección 17, elegida el 9 de diciembre):
+- Cuando la confianza de la intención queda bajo el umbral (`nlu_fallback`), el asistente sigue respondiendo
+  «Disculpe, no le entendí», y además **registra el mensaje en el momento**: la frase, las **tres intenciones que el
+  modelo consideró más probables, con su confianza**, y el formulario en curso, si lo había (cotización de un portón o
+  confirmación del pedido).
+- Lo hace una acción del asistente que envía los datos a la API interna, en la tabla nueva `mensajes_no_entendidos`.
+  Los botones no se registran, y si la API no responde, la conversación sigue igual.
+- **Indicadores:** `npm run indicadores` toma de ahí los no entendidos.
+  - El CSV muestra qué creyó entender el modelo, lo que facilita proponer la intención correcta en el procedimiento de
+    reentrenamiento (sección 18).
+  - El informe agrega la **tasa de mensajes no entendidos**: no entendidos / mensajes entrantes × 100.
+- Se descarta la otra opción, que exigía habilitar la API de Rasa: Rasa sigue sin API expuesta.
+- **Anulación de pedidos:** se decidió no avisar al cliente por WhatsApp (sección 13).
+
+**Ejemplo, probado con el simulador:**
+
+| Mensaje | Intención detectada | Otras intenciones | Durante |
+|---|---|---|---|
+| perro gato casa | consultar_productos (0,23) | consultar_parques (0,13), confirmar (0,11) | — |
+| jajaja | elegir_madera (0,34) | consultar_parques (0,34), consultar_productos (0,09) | cotización de portón |
+
+**Limitación:** solo se registran los mensajes con confianza baja.
+- Una frase que el modelo clasifica con confianza alta pero en la intención equivocada no se detecta. En la prueba,
+  «blablabla ñññ zzz» se tomó como «hablar con asesor».
+- Esas frases se descubren revisando conversaciones o con los casos de prueba de aceptación.
+
+**Cifras nuevas:**
+- **Migración 11** (`1793620810000_registro-de-no-entendidos`): **17 tablas** del sistema y **11 migraciones**.
+  Supabase muestra 18 tablas, con `pgmigrations`.
+- **Endpoint interno:** `POST /api/internal/no-entendidos` (solo el asistente, con su token de servicio).
+- **Pruebas del backend:** 220 en 21 suites; 6 nuevas. Cubren:
+  - el registro con sus intenciones y formulario;
+  - las validaciones (cliente desconocido, mensaje vacío, más de 3 intenciones, confianza fuera de 0 a 1);
+  - el token de servicio;
+  - el CSV con la intención detectada.
+- **Pruebas del asistente:** 62; 4 nuevas (las intenciones probables sin `nlu_fallback` y qué textos se registran).
+- **Modelo:** reentrenado porque cambiaron 3 reglas. Los datos del NLU no cambiaron, así que el F1 de intenciones
+  sigue en 0,918.

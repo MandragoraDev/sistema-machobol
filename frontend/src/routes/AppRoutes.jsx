@@ -8,6 +8,8 @@ import InventarioPage from '../features/inventario/InventarioPage.jsx';
 import UsuariosPage from '../features/usuarios/UsuariosPage.jsx';
 import LogisticaPage from '../features/logistica/LogisticaPage.jsx';
 import VentasPage from '../features/ventas/VentasPage.jsx';
+import ParquesPage from '../features/catalogo/ParquesPage.jsx';
+import ReportesPage from '../features/reportes/ReportesPage.jsx';
 import ConfiguracionPage from '../features/configuracion/ConfiguracionPage.jsx';
 
 export default function AppRoutes() {
@@ -27,6 +29,7 @@ export default function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/inventario" element={<InventarioPage />} />
         <Route path="/logistica" element={<LogisticaPage />} />
+        <Route path="/parques" element={<ParquesPage />} />
         <Route
           path="/ventas"
           element={
@@ -40,6 +43,14 @@ export default function AppRoutes() {
           element={
             <RutaProtegida roles={['ADMIN']}>
               <ConfiguracionPage />
+            </RutaProtegida>
+          }
+        />
+        <Route
+          path="/reportes"
+          element={
+            <RutaProtegida roles={['ADMIN']}>
+              <ReportesPage />
             </RutaProtegida>
           }
         />

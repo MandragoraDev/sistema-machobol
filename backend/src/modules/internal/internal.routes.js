@@ -10,9 +10,11 @@ router.use(autenticarServicio);
 router.get('/catalogo', controller.catalogo);
 router.get('/maderas', controller.maderas);
 router.post('/cotizaciones', controller.cotizar);
+router.post('/cotizaciones/parque', controller.cotizarParque);
 router.get('/negocio', controller.negocio);
 router.get('/pedidos/estado', controller.estadoPedidos);
 router.post('/pedidos/:codigo/reunion', controller.solicitarReunion);
 router.post('/asesor', controller.solicitarAsesor);
+router.post('/no-entendidos', controller.registrarNoEntendido);
 
 module.exports = router;

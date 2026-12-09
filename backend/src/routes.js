@@ -12,6 +12,7 @@ const catalogoRoutes = require('./modules/catalogo/catalogo.routes');
 const logisticaRoutes = require('./modules/logistica/logistica.routes');
 const ventasRoutes = require('./modules/ventas/ventas.routes');
 const configuracionRoutes = require('./modules/configuracion/configuracion.routes');
+const reportesRoutes = require('./modules/reportes/reportes.routes');
 
 // Punto único donde cada módulo monta su router bajo /api.
 const router = Router();
@@ -29,5 +30,6 @@ router.use('/pagos', pagosRoutes);
 router.use('/ventas', ventasRoutes);
 router.use('/logistica', logisticaRoutes);
 router.use('/configuracion', configuracionRoutes);
+router.use('/reportes', reportesRoutes);
 
 module.exports = router;

@@ -66,6 +66,11 @@ async def cotizar(datos: Dict[str, Any]) -> Dict[str, Any]:
     return await _solicitar("POST", "/internal/cotizaciones", datos)
 
 
+async def cotizar_parque(wa_id: str, codigo: str) -> Dict[str, Any]:
+    """Crea el pedido COTIZADO de un parque del catálogo, con su precio fijo vigente."""
+    return await _solicitar("POST", "/internal/cotizaciones/parque", {"wa_id": wa_id, "parque": codigo})
+
+
 _negocio: Optional[Dict[str, Any]] = None
 _negocio_leido_en = 0.0
 
@@ -89,6 +94,14 @@ async def solicitar_asesor(wa_id: str, motivo: Optional[str]) -> Dict[str, Any]:
     """El cliente pide hablar con un asesor: el backend avisa al encargado con sus datos, su consulta y su último pedido."""
     cuerpo = {"wa_id": wa_id, **({"motivo": motivo} if motivo else {})}
     return await _solicitar("POST", "/internal/asesor", cuerpo)
+
+
+async def registrar_no_entendido(
+    wa_id: str, texto: str, intenciones: List[Dict[str, Any]], formulario: Optional[str]
+) -> Dict[str, Any]:
+    """Guarda un mensaje que el asistente no entendió, con las intenciones más probables (para reentrenar el NLU)."""
+    cuerpo = {"wa_id": wa_id, "texto": texto, "intenciones": intenciones, "formulario": formulario}
+    return await _solicitar("POST", "/internal/no-entendidos", cuerpo)
 
 
 async def estado_pedidos(wa_id: str, codigo: Optional[str] = None) -> List[Dict[str, Any]]:

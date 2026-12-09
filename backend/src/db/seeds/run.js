@@ -24,6 +24,33 @@ const PORTONES = [
 // Precios aprobados por gerencia para la madera de ejemplo (Bs/m²). Los de otras maderas los fija el Admin en el panel.
 const PRECIOS_MADERA_EJEMPLO = { CORREDIZO: 2470, BATIENTE: 2500 };
 
+// Parques infantiles: precio fijo de catálogo (lista de precios de gerencia, 2026-12-02). Las fotos son copias livianas
+// en frontend/public/parques (<slug>-1.jpg, -2.jpg…). Los parques con accesorios de fibra y los miradores no están en
+// el catálogo: los cotiza un asesor según lo que pida el cliente.
+const PARQUES = [
+  { codigo: 'MINI_KINDER', nombre: 'Parque Mini Kinder', linea: 'Gama Kinder', precio: 8000, fotos: 3 },
+  { codigo: 'KINDER_ESPECIAL', nombre: 'Parque Kinder Especial', linea: 'Gama Kinder', precio: 15000, fotos: 3 },
+  { codigo: 'KINDER_MEDIANO', nombre: 'Parque Kinder Mediano', linea: 'Gama Kinder', precio: 25000, fotos: 2 },
+  { codigo: 'KINDER_GRANDE', nombre: 'Parque Kinder Grande', linea: 'Gama Kinder', precio: 45000, fotos: 1 },
+  { codigo: 'ESTANDAR_MEDIANO', nombre: 'Parque Estándar Mediano', linea: 'Estándar / Especial', precio: 20000, fotos: 3 },
+  { codigo: 'ESTANDAR_GRANDE', nombre: 'Parque Estándar Grande', linea: 'Estándar / Especial', precio: 28000, fotos: 3 },
+  { codigo: 'ESPECIAL_MEDIANO', nombre: 'Parque Especial Mediano', linea: 'Estándar / Especial', precio: 22000, fotos: 3 },
+  {
+    codigo: 'MUNICIPAL_MEDIANO',
+    nombre: 'Parque Municipal Mediano',
+    linea: 'Parques municipales',
+    precio: 58000,
+    descripcion: 'Con resbalines de plancha.',
+    fotos: 0,
+  },
+];
+
+/** MINI_KINDER con 2 fotos → ['parques/mini-kinder-1.jpg', 'parques/mini-kinder-2.jpg']. */
+function rutasFotos({ codigo, fotos }) {
+  const slug = codigo.toLowerCase().replaceAll('_', '-');
+  return Array.from({ length: fotos }, (_, i) => `parques/${slug}-${i + 1}.jpg`);
+}
+
 const ACCESORIOS = [
   { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', tipo_adicional: 'ACCESORIO', precio: 1740, tipo_porton_compatible: 'CORREDIZO' },
   { codigo: 'MOTOR_BATIENTE', nombre: 'Motor para portón batiente', tipo_adicional: 'ACCESORIO', precio: 2088, tipo_porton_compatible: 'BATIENTE' },
@@ -107,6 +134,15 @@ async function sembrar(client, admin) {
        WHERE p.nombre = $1 AND m.especie = $3 AND m.espesor_pulg = $4
        ON CONFLICT (producto_id, madera_id) DO NOTHING`,
       [p.nombre, PRECIOS_MADERA_EJEMPLO[p.tipo_porton], MADERA_EJEMPLO.especie, MADERA_EJEMPLO.espesor_pulg],
+    );
+  }
+
+  for (const p of PARQUES) {
+    await client.query(
+      `INSERT INTO productos (categoria_id, codigo, nombre, linea, descripcion, modo_precio, precio_fijo, fotos)
+       SELECT c.id, $2, $3, $4, $5, 'FIJO', $6, $7 FROM categorias_producto c WHERE c.nombre = $1
+       ON CONFLICT (nombre) DO NOTHING`,
+      ['Parques infantiles', p.codigo, p.nombre, p.linea, p.descripcion ?? null, p.precio, rutasFotos(p)],
     );
   }
 

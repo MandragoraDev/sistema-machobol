@@ -7,7 +7,7 @@ const ESTADOS_VENTA = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'RE
 async function listar({ estados = ESTADOS_VENTA } = {}) {
   const { rows } = await query(
     `SELECT p.codigo, e.codigo AS estado, e.nombre AS estado_nombre, c.nombre AS cliente, c.wa_id, p.canal,
-            pr.tipo_porton, p.ancho_m, p.alto_m, p.total_exacto, p.total_final, p.fuera_ciudad,
+            pr.nombre AS producto, pr.tipo_porton, p.ancho_m, p.alto_m, p.total_exacto, p.total_final, p.fuera_ciudad,
             p.preferencia_reunion, p.fecha_reunion, p.creado_en,
             COALESCE((SELECT sum(pg.monto) FROM pagos pg WHERE pg.pedido_id = p.id AND pg.anulado_en IS NULL), 0)::numeric(12,2)::text AS pagado
      FROM pedidos p
@@ -44,4 +44,13 @@ async function madera(client, id) {
   return rows[0] || null;
 }
 
-module.exports = { ESTADOS_VENTA, listar, contadores, madera };
+/** ¿El pedido ya descontó madera? (una salida de inventario a su nombre). */
+async function descontoMadera(client, pedidoId) {
+  const { rows: [fila] } = await client.query(
+    "SELECT EXISTS (SELECT 1 FROM movimientos_inventario WHERE pedido_id = $1 AND tipo = 'SALIDA') AS desconto",
+    [pedidoId],
+  );
+  return fila.desconto;
+}
+
+module.exports = { ESTADOS_VENTA, listar, contadores, madera, descontoMadera };
