@@ -270,15 +270,39 @@ async def _parques_disponibles(dispatcher: CollectingDispatcher) -> Optional[Lis
         return None
 
 
+def _mostrar_gama(dispatcher: CollectingDispatcher, disponibles: List[Dict[Text, Any]], gama: Text) -> None:
+    """Una tarjeta por modelo de la gama: su primera foto de cabecera, nombre, precio y botones para cotizarlo, ver más
+    fotos o volver a las gamas. La aclaración del precio referencial va solo en la última."""
+    grupo = parques.de_la_gama(disponibles, gama)[: parques.MAX_TARJETAS]
+    for i, parque in enumerate(grupo):
+        fotos = parque.get("fotos") or []
+        dispatcher.utter_message(
+            json_message={
+                "tarjeta": {
+                    "imagen": fotos[0] if fotos else None,
+                    "texto": parques.texto_resumen(parque, aviso=i == len(grupo) - 1),
+                    "botones": parques.botones_resumen(parque),
+                }
+            }
+        )
+
+
 def _mostrar_lista_parques(dispatcher: CollectingDispatcher, disponibles: List[Dict[Text, Any]], intro: Optional[Text] = None) -> None:
+    """Pregunta por la gama (Kinder, Estándar / Especial, Municipales). Si hay una sola, muestra directo sus modelos."""
     if not disponibles:
         dispatcher.utter_message(
             text="Por ahora los modelos de parques infantiles los muestra un asesor, con fotos y precios.",
             buttons=[parques.BOTON_ASESOR],
         )
         return
-    texto = parques.texto_lista(disponibles)
-    dispatcher.utter_message(text=f"{intro}\n{texto}" if intro else texto, buttons=parques.botones_lista(disponibles))
+    todas = parques.gamas(disponibles)
+    if len(todas) == 1:
+        if intro:
+            dispatcher.utter_message(text=intro)
+        _mostrar_gama(dispatcher, disponibles, todas[0])
+        return
+    texto = parques.texto_gamas(disponibles)
+    dispatcher.utter_message(text=f"{intro}\n{texto}" if intro else texto, buttons=parques.botones_gamas(disponibles))
 
 
 def _parque_pedido(tracker: Tracker, disponibles: List[Dict[Text, Any]], usar_slot: bool) -> Optional[Dict[Text, Any]]:
@@ -294,14 +318,24 @@ def _parque_pedido(tracker: Tracker, disponibles: List[Dict[Text, Any]], usar_sl
 
 
 class ActionMostrarParques(Action):
-    """Los modelos de parques, por gama y con su precio, en una lista para elegir uno y ver sus fotos."""
+    """Parques por gama. Sin gama, pregunta cuál (botones); con una gama (botón o texto: "los parques kinder"), envía
+    una tarjeta con foto por cada modelo. Por gama y no todos juntos: WhatsApp limita los mensajes seguidos a un mismo
+    cliente."""
 
     def name(self) -> Text:
         return "action_mostrar_parques"
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
         disponibles = await _parques_disponibles(dispatcher)
-        if disponibles is not None:
+        if disponibles is None:
+            return []
+        gama = None
+        for valor in tracker.get_latest_entity_values("gama"):
+            gama = gama or parques.buscar_gama(valor, disponibles)
+        gama = gama or parques.buscar_gama(tracker.latest_message.get("text"), disponibles)
+        if gama:
+            _mostrar_gama(dispatcher, disponibles, gama)
+        else:
             _mostrar_lista_parques(dispatcher, disponibles)
         return []
 
@@ -351,14 +385,14 @@ class ActionCotizarParque(Action):
             return [SlotSet("pedido_codigo", None)]
         parque = _parque_pedido(tracker, disponibles, usar_slot=True)
         if not parque:
-            _mostrar_lista_parques(dispatcher, disponibles, intro="¿Qué modelo le gustaría cotizar?")
+            _mostrar_lista_parques(dispatcher, disponibles, intro="¿Qué parque le gustaría cotizar?")
             return [SlotSet("pedido_codigo", None)]
         try:
             pedido = await backend.cotizar_parque(tracker.sender_id, parque["codigo"])
         except backend.ErrorBackend as error:
             logger.exception("No se pudo cotizar el parque %s para %s", parque["codigo"], tracker.sender_id)
             if error.status == 404:
-                _mostrar_lista_parques(dispatcher, disponibles, intro="Ese modelo ya no está disponible. Estos son los que tenemos:")
+                _mostrar_lista_parques(dispatcher, disponibles, intro="Ese modelo ya no está disponible.")
             else:
                 dispatcher.utter_message(response="utter_error_backend")
             return [SlotSet("pedido_codigo", None)]

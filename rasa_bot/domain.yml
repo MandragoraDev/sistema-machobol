@@ -27,6 +27,8 @@ entities:
   - codigo_pedido
   # Modelo de parque: el código que envían los botones ("MINI_KINDER") o el nombre que escribe el cliente.
   - parque
+  # Gama de parques ("Gama Kinder"): la envían los botones de "Ver parques" para mostrar los modelos de esa gama.
+  - gama
 
 # Los slots de la cotización no influyen en la predicción de acciones: el formulario decide qué preguntar.
 # Las entidades se toman en cualquier momento (un cliente puede dar tipo y medidas en el primer mensaje),

@@ -214,8 +214,12 @@ Las pruebas de aceptación (UAT) y la medición de tiempos se describen en [docs
   junto con el panel. Usa copias livianas (1.280 px como máximo y sin metadatos de ubicación).
   - La primera foto va en la tarjeta del parque, junto con sus botones; el bot envía hasta 3 fotos por parque.
   - Las rutas de las fotos de cada parque están en `productos.fotos` (las carga el seed).
-- **En WhatsApp**, el cliente pulsa "Ver parques", elige un modelo, ve sus fotos y lo cotiza. La cotización sigue el
-  mismo camino que un portón: proforma en PDF y solicitud de reunión con un asesor.
+- **En WhatsApp**, el cliente pulsa "Ver parques" y elige la gama. También puede escribirla: "los parques kinder".
+  - Recibe una tarjeta por modelo: foto, nombre, precio y los botones "Cotizar este parque", "Más fotos" y "Otras
+    gamas".
+  - La cotización sigue el mismo camino que un portón: proforma en PDF y solicitud de reunión con un asesor.
+  - Los parques se muestran por gama, y no todos juntos, porque WhatsApp limita cuántos mensajes seguidos recibe un
+    mismo cliente.
 - **Enlaces de las fotos:** Meta descarga las fotos desde `URL_PUBLICA`. En producción es `https://<dominio>`, ya
   configurado en `deploy/docker-compose.yml`. En el equipo local los enlaces apuntan a `localhost` y solo los muestra el
   simulador.

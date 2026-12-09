@@ -678,8 +678,12 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     descarga desde `URL_PUBLICA`.
   - **API:** `GET/PUT /api/catalogo/parques` (todos ven, el Admin edita) y `POST /api/internal/cotizaciones/parque`.
   - **Bot:** intenciones `consultar_parques`, `elegir_parque` y `cotizar_parque`, y entidad `parque`.
-    - Lista por gama → hasta 3 fotos y una tarjeta (foto de cabecera, precio y botones) → cotización con proforma →
-      la misma solicitud de reunión que un portón.
+    - **Desde el 2026-12-09:** «Ver parques» pregunta la gama (Gama Kinder, Estándar / Especial, Municipales) y envía
+      una tarjeta por modelo: foto de cabecera, nombre, precio y botones «Cotizar este parque», «Más fotos» y «Otras
+      gamas». Es por gama y no todos juntos porque WhatsApp limita los mensajes seguidos a un mismo cliente (unos 6 s
+      por mensaje, error 131056).
+    - «Más fotos» envía las demás fotos y la ficha del parque. La cotización lleva a la proforma y a la misma solicitud
+      de reunión que un portón.
     - El modelo escrito a mano se reconoce comparando con el catálogo del backend.
     - **Validación cruzada** (5 particiones, 16 intenciones, 488 ejemplos): F1 ponderado de intenciones **0,918** (el más
       bajo, `consultar_productos`, 0,833) y de entidades 0,872.

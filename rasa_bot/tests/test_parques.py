@@ -6,13 +6,18 @@ import json
 import unittest
 
 from actions.parques import (
-    MAX_PARQUES_EN_LISTA,
-    botones_lista,
+    AVISO_PRECIO,
+    botones_gamas,
+    botones_resumen,
     botones_tarjeta,
+    buscar_gama,
     buscar_parque,
+    de_la_gama,
+    gamas,
     parques_del_catalogo,
     resumen_para_catalogo,
-    texto_lista,
+    texto_gamas,
+    texto_resumen,
     texto_tarjeta,
 )
 
@@ -100,25 +105,56 @@ class Catalogo(unittest.TestCase):
         self.assertEqual(resumen_para_catalogo(PARQUES[-1:]), "• 1 modelo, desde 58.000 Bs")
 
 
-class Mensajes(unittest.TestCase):
-    def test_lista_por_gama_con_precios(self):
-        texto = texto_lista(PARQUES)
-        self.assertIn("*Gama Kinder*\n• Parque Mini Kinder: 8.000 Bs", texto)
-        self.assertIn("*Parques municipales*\n• Parque Municipal Mediano: 58.000 Bs", texto)
+class Gamas(unittest.TestCase):
+    def test_gamas_en_el_orden_de_la_lista_de_precios(self):
+        self.assertEqual(gamas(PARQUES), ["Gama Kinder", "Estándar / Especial", "Parques municipales"])
+        self.assertEqual([p["codigo"] for p in de_la_gama(PARQUES, "Estándar / Especial")], ["ESTANDAR_MEDIANO", "ESTANDAR_GRANDE", "ESPECIAL_MEDIANO"])
+
+    def test_buscar_la_gama_del_boton_o_del_texto(self):
+        self.assertEqual(buscar_gama("Gama Kinder", PARQUES), "Gama Kinder")
+        self.assertEqual(buscar_gama("estándar / especial", PARQUES), "Estándar / Especial")
+        self.assertEqual(buscar_gama("quiero ver los parques kinder", PARQUES), "Gama Kinder")
+        self.assertEqual(buscar_gama("tienen parques municipales?", PARQUES), "Parques municipales")
+        self.assertEqual(buscar_gama("los estandar", PARQUES), "Estándar / Especial")
+
+    def test_sin_gama_o_ambiguo(self):
+        self.assertIsNone(buscar_gama("quiero ver los parques", PARQUES))
+        self.assertIsNone(buscar_gama("kinder especial", PARQUES))  # nombra dos gamas
+        self.assertIsNone(buscar_gama(None, PARQUES))
+
+    def test_pregunta_por_la_gama_con_cuantos_modelos_y_desde_que_precio(self):
+        texto = texto_gamas(PARQUES)
+        self.assertIn("• *Gama Kinder*: 4 modelos, desde 8.000 Bs", texto)
+        self.assertIn("• *Estándar / Especial*: 3 modelos, desde 20.000 Bs", texto)
+        self.assertIn("• *Parques municipales*: 1 modelo, 58.000 Bs", texto)
         self.assertIn("miradores", texto)
         self.assertNotIn("\n\n", texto)  # el canal REST de Rasa partiría el mensaje
 
-    def test_botones_de_la_lista_caben_en_whatsapp(self):
-        botones = botones_lista(PARQUES)
-        self.assertEqual(len(botones), len(PARQUES) + 1)
-        self.assertLessEqual(len(botones), 10)  # filas de una lista
-        self.assertTrue(all(len(b["title"]) <= 24 for b in botones))  # título de una fila
-        self.assertEqual(json.loads(botones[0]["payload"].removeprefix("/elegir_parque")), {"parque": "MINI_KINDER"})
-        self.assertEqual(botones[-1]["payload"], "/hablar_con_asesor")
+    def test_un_boton_por_gama_que_cabe_en_whatsapp(self):
+        botones = botones_gamas(PARQUES)
+        self.assertEqual([b["title"] for b in botones], ["Gama Kinder", "Estándar / Especial", "Parques municipales"])
+        self.assertTrue(all(len(b["title"]) <= 20 for b in botones))  # título de un botón
+        self.assertEqual(json.loads(botones[1]["payload"].removeprefix("/consultar_parques")), {"gama": "Estándar / Especial"})
+        # Con menos de 3 gamas, el tercer botón es "Hablar con asesor".
+        self.assertEqual(botones_gamas(PARQUES[:1])[-1]["payload"], "/hablar_con_asesor")
 
-    def test_la_lista_se_recorta_si_hay_muchos_modelos(self):
-        muchos = [_parque(f"P{i}", f"Parque {i}", "Gama", 1000 + i) for i in range(12)]
-        self.assertEqual(len(botones_lista(muchos)), MAX_PARQUES_EN_LISTA + 1)
+
+class Mensajes(unittest.TestCase):
+    def test_tarjeta_resumida_de_cada_modelo(self):
+        self.assertEqual(texto_resumen(PARQUES[0]), "*Parque Mini Kinder*\nPrecio referencial: *8.000 Bs*")
+        con_aviso = texto_resumen(PARQUES[-1], aviso=True)
+        self.assertEqual(con_aviso, f"*Parque Municipal Mediano*\nCon resbalines de plancha.\nPrecio referencial: *58.000 Bs*\n{AVISO_PRECIO}")
+
+    def test_botones_de_la_tarjeta_resumida(self):
+        # Con más de una foto: cotizar, más fotos y otras gamas.
+        botones = botones_resumen(PARQUES[0])
+        self.assertEqual([b["title"] for b in botones], ["Cotizar este parque", "Más fotos", "Otras gamas"])
+        self.assertEqual(json.loads(botones[0]["payload"].removeprefix("/cotizar_parque")), {"parque": "MINI_KINDER"})
+        self.assertEqual(json.loads(botones[1]["payload"].removeprefix("/elegir_parque")), {"parque": "MINI_KINDER"})
+        self.assertEqual(botones[2]["payload"], "/consultar_parques")
+        # Con una foto o ninguna, no hay "Más fotos": el tercero es el asesor.
+        self.assertEqual([b["title"] for b in botones_resumen(PARQUES[-1])], ["Cotizar este parque", "Otras gamas", "Hablar con asesor"])
+        self.assertTrue(all(len(b["title"]) <= 20 for b in botones))
 
     def test_tarjeta_con_precio_y_descripcion(self):
         texto = texto_tarjeta(PARQUES[-1])

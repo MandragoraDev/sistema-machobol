@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 9 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento y registro de no entendidos: secciones 12 a 19).
+**Fecha de corte:** 9 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos y parques por gama: secciones 12 a 20).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -272,7 +272,7 @@ alcanza, porque Rasa solo usa unos 910 MB.
   - los reportes: totales, borde del rango en hora de Bolivia, CSV, PDF y acceso solo del Administrador;
   - los indicadores de la tesis, con conversaciones de tiempos conocidos, y la transacción de solo lectura;
   - el registro de mensajes no entendidos.
-- **Asistente:** 62 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La validación de los datos de entrenamiento de
+- **Asistente:** 66 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La validación de los datos de entrenamiento de
   Rasa no encontró conflictos entre historias.
 - **NLU:** F1 de intenciones de 0,918 con las 16 intenciones (sección 2).
 
@@ -354,9 +354,13 @@ alcanza, porque Rasa solo usa unos 910 MB.
 **En WhatsApp:**
 1. El cliente pulsa **Ver parques** (en el saludo o en el catálogo) o escribe algo como "quiero un parque para el
    kinder".
-2. El asistente envía la lista por gama, con los precios, y el cliente elige un modelo.
-3. Llegan hasta 3 fotos del parque y una tarjeta con su precio y tres botones: **Cotizar este parque**, **Ver otros
-   parques** y **Hablar con asesor**. También entiende el modelo escrito a mano ("y el municipal?").
+2. El asistente pregunta la **gama** (Gama Kinder, Estándar / Especial o Parques municipales), con cuántos modelos tiene
+   cada una y desde qué precio. El cliente la elige con un botón o la escribe ("los parques kinder").
+3. Llega una **tarjeta por cada modelo** de esa gama: su foto, nombre y precio, y los botones **Cotizar este parque**,
+   **Más fotos** y **Otras gamas**. «Más fotos» trae las demás fotos del modelo. También entiende el modelo escrito a
+   mano ("y el municipal?").
+   - Se muestran por gama, y no los 8 juntos, porque WhatsApp limita los mensajes seguidos a un mismo cliente (unos 6
+     segundos por mensaje). Muchas fotos de golpe harían que las respuestas siguientes fallaran (error 131056).
 4. Al cotizar se crea el pedido, llega la proforma en PDF y se ofrece la reunión con un asesor, igual que con un portón.
    El precio final, el lugar de instalación y el traslado se acuerdan en la reunión.
 
@@ -759,3 +763,31 @@ NLU y medición de la calidad del asistente.
 - **Pruebas del asistente:** 62; 4 nuevas (las intenciones probables sin `nlu_fallback` y qué textos se registran).
 - **Modelo:** reentrenado porque cambiaron 3 reglas. Los datos del NLU no cambiaron, así que el F1 de intenciones
   sigue en 0,918.
+
+---
+
+## 20. Parques por gama, con una tarjeta y foto por modelo
+
+**Afecta a:** diseño del asistente (catálogo de parques en WhatsApp) y casos de prueba (UAT-24).
+
+**Qué cambió** (9 de diciembre, a pedido del negocio):
+- **Antes:** la lista de los 8 parques era de texto, y las fotos aparecían recién al elegir un modelo.
+- **Ahora:** «Ver parques» pregunta la gama y luego envía una **tarjeta por modelo**: su foto, nombre y precio, con los
+  botones **Cotizar este parque**, **Más fotos** y **Otras gamas**. La sección 12 describe el flujo completo.
+- **Por qué por gama y no los 8 juntos:** WhatsApp limita cuántos mensajes seguidos recibe un mismo cliente (del orden
+  de uno cada 6 segundos, con algo de margen para ráfagas).
+  - Ocho fotos de golpe agotarían ese margen, y las respuestas siguientes (la cotización, la proforma) podrían ser
+    rechazadas (error 131056 de Meta).
+  - Por gama, cada paso envía como máximo 4 tarjetas.
+- La aclaración del precio referencial («el precio final, la instalación y el traslado se acuerdan con un asesor») va
+  solo en la última tarjeta, para no repetirla en todas.
+- Un modelo sin fotos (hoy, el Municipal Mediano) se muestra como tarjeta de texto con los mismos botones.
+
+**Cifras nuevas:**
+- **Endpoints y migraciones:** sin cambios.
+- **Pruebas del asistente:** 66. Se reemplazaron las 3 de la lista anterior por 7 nuevas: gamas, búsqueda de la gama
+  escrita, pregunta por gama, botones y tarjetas.
+- **Pruebas del backend:** 220, sin cambios.
+- **Modelo:** reentrenado (entidad nueva `gama`). El NLU no cambió: F1 de intenciones 0,918.
+- Probado de punta a punta con el simulador: gama por botón y escrita, «Más fotos», «Otras gamas» y la cotización
+  desde una tarjeta.
