@@ -1,20 +1,24 @@
 const db = require('../../config/db');
 const env = require('../../config/env');
 const AppError = require('../../utils/AppError');
+const catalogoRepository = require('../catalogo/catalogo.repository');
 const clientesRepository = require('../clientes/clientes.repository');
 const configuracionService = require('../configuracion/configuracion.service');
 const cotizadorRepository = require('../cotizador/cotizador.repository');
 const cotizadorService = require('../cotizador/cotizador.service');
-const { nombreMadera } = require('../../utils/formato');
+const { enlaceMaps, nombreMadera } = require('../../utils/formato');
 const pedidosRepository = require('./pedidos.repository');
 const { generarProforma } = require('./pedidos.proforma');
 
 const DIA_MS = 86_400_000;
 
-/** Hasta cuándo se respeta el precio cotizado. */
-function validoHasta(creadoEn) {
-  return new Date(creadoEn.getTime() + env.cotizacionValidezDias * DIA_MS);
+/** Hasta cuándo se respeta el precio cotizado (desde que se emitió la cotización). */
+function validoHasta(emitidaEn) {
+  return new Date(emitidaEn.getTime() + env.cotizacionValidezDias * DIA_MS);
 }
+
+// Portón pedido por WhatsApp que espera el precio de Ventas: el cliente todavía no tiene cotización.
+const POR_COTIZAR = 'COTIZACION_SOLICITADA';
 
 function presentar(p) {
   return {
@@ -31,10 +35,21 @@ function presentar(p) {
     subtotal_base: p.subtotal_base,
     adicionales: p.adicionales,
     total_adicionales: p.total_adicionales,
-    // total_exacto es el precio referencial de la cotización; total_final, el precio acordado (nace igual).
+    // total_exacto es el precio referencial calculado (en un portón que cotiza Ventas, el precio sugerido interno, que el
+    // cliente no ve); total_final, el precio acordado: nace igual al referencial o al que envió Ventas.
     total_exacto: p.total_exacto,
     total_final: p.total_final,
-    precio_acordado: p.total_final !== p.total_exacto,
+    precio_acordado: p.total_final !== (p.precio_cotizado ?? p.total_exacto),
+    diseno: p.diseno_codigo ? { codigo: p.diseno_codigo, nombre: p.diseno_nombre } : null,
+    instalacion: {
+      direccion: p.direccion_instalacion,
+      ubicacion: p.ubicacion_lat === null
+        ? null
+        : { lat: p.ubicacion_lat, lng: p.ubicacion_lng, maps_url: enlaceMaps(p.ubicacion_lat, p.ubicacion_lng) },
+    },
+    cotizacion: p.precio_cotizado
+      ? { precio: p.precio_cotizado, nota: p.nota_cotizacion, por: p.cotizado_por_nombre, en: p.cotizado_en }
+      : null,
     madera: p.madera_id
       ? {
         id: p.madera_id,
@@ -50,7 +65,7 @@ function presentar(p) {
     reunion: { preferencia: p.preferencia_reunion, fecha: p.fecha_reunion },
     fecha_instalacion: p.fecha_instalacion,
     creado_en: p.creado_en,
-    valido_hasta: validoHasta(p.creado_en),
+    valido_hasta: p.estado === POR_COTIZAR ? null : validoHasta(p.cotizado_en ?? p.creado_en),
   };
 }
 
@@ -78,24 +93,53 @@ async function obtenerDelCliente(codigo, waId) {
 async function crearPedido(solicitud, { clienteId, canal, usuarioId = null, observaciones = null }) {
   const cliente = await buscarCliente(clienteId);
   const cotizacion = await cotizadorService.cotizar(solicitud);
+  return guardarCotizacion(pedidoDePorton(cliente, cotizacion, observaciones), cotizacion.adicionales, { canal, usuarioId });
+}
+
+/** Columnas del pedido de un portón a partir del cálculo del cotizador. */
+function pedidoDePorton(cliente, cotizacion, observaciones) {
+  return {
+    cliente_id: cliente.id,
+    producto_id: cotizacion.producto.id,
+    ancho_m: cotizacion.ancho_m,
+    alto_m: cotizacion.alto_m,
+    precio_m2_aplicado: cotizacion.precio_m2,
+    subtotal_base: cotizacion.subtotal_base,
+    total_adicionales: cotizacion.total_adicionales,
+    total_exacto: cotizacion.total_exacto,
+    total_final: cotizacion.total_final,
+    madera_id: cotizacion.madera.id,
+    madera_requerida_m2: cotizacion.madera_requerida_m2,
+    observaciones,
+    fuera_ciudad: cotizacion.fuera_ciudad,
+  };
+}
+
+/**
+ * Solicitud de cotización de un portón por WhatsApp: el pedido queda en COTIZACION_SOLICITADA con el diseño, las medidas
+ * referenciales, la madera, los accesorios y el lugar de la instalación. El cotizador calcula igual el precio por m²:
+ * queda como precio sugerido interno para Ventas (y con la madera que se descontará al iniciar la producción), pero el
+ * cliente no lo ve; el precio se lo envía Ventas con la proforma.
+ */
+async function crearSolicitudPorton(solicitud, { clienteId, canal }) {
+  const cliente = await buscarCliente(clienteId);
+  const { diseno: codigoDiseno, direccion = null, ubicacion = null, observaciones = null, ...porton } = solicitud;
+  const diseno = codigoDiseno ? await catalogoRepository.disenoActivo(codigoDiseno, porton.tipo_porton) : null;
+  if (codigoDiseno && !diseno) {
+    throw new AppError(400, `El diseño ${codigoDiseno} no está en el catálogo de portones ${porton.tipo_porton.toLowerCase()}s.`);
+  }
+  const cotizacion = await cotizadorService.cotizar(porton);
   return guardarCotizacion(
     {
-      cliente_id: cliente.id,
-      producto_id: cotizacion.producto.id,
-      ancho_m: cotizacion.ancho_m,
-      alto_m: cotizacion.alto_m,
-      precio_m2_aplicado: cotizacion.precio_m2,
-      subtotal_base: cotizacion.subtotal_base,
-      total_adicionales: cotizacion.total_adicionales,
-      total_exacto: cotizacion.total_exacto,
-      total_final: cotizacion.total_final,
-      madera_id: cotizacion.madera.id,
-      madera_requerida_m2: cotizacion.madera_requerida_m2,
-      observaciones,
-      fuera_ciudad: cotizacion.fuera_ciudad,
+      ...pedidoDePorton(cliente, cotizacion, observaciones),
+      estado: POR_COTIZAR,
+      diseno_id: diseno?.id ?? null,
+      direccion_instalacion: direccion,
+      ubicacion_lat: ubicacion?.lat ?? null,
+      ubicacion_lng: ubicacion?.lng ?? null,
     },
     cotizacion.adicionales,
-    { canal, usuarioId },
+    { canal, usuarioId: null, motivo: 'Cotización de portón solicitada por WhatsApp: espera el precio de Ventas' },
   );
 }
 
@@ -138,13 +182,13 @@ async function buscarCliente(clienteId) {
   return cliente;
 }
 
-/** Guarda la cotización (pedido COTIZADO, con código nuevo) y sus adicionales en una transacción. */
-async function guardarCotizacion(pedido, adicionales, { canal, usuarioId }) {
+/** Guarda el pedido nuevo (COTIZADO o COTIZACION_SOLICITADA, con código nuevo) y sus adicionales en una transacción. */
+async function guardarCotizacion(pedido, adicionales, { canal, usuarioId, motivo = null }) {
   const codigo = await db.withTransaction(async (client) => {
     const nuevoCodigo = await pedidosRepository.siguienteCodigo(client);
     await pedidosRepository.anotarCambio(client, {
       usuarioId,
-      motivo: canal === 'WHATSAPP' ? 'Cotización pedida por WhatsApp' : 'Cotización creada en el panel',
+      motivo: motivo ?? (canal === 'WHATSAPP' ? 'Cotización pedida por WhatsApp' : 'Cotización creada en el panel'),
     });
     const id = await pedidosRepository.insertar(client, { ...pedido, codigo: nuevoCodigo, canal, creado_por: usuarioId });
     await pedidosRepository.insertarAdicionales(client, id, adicionales);
@@ -153,9 +197,13 @@ async function guardarCotizacion(pedido, adicionales, { canal, usuarioId }) {
   return obtener(codigo);
 }
 
+/** Proforma en PDF. Un portón que espera el precio de Ventas todavía no tiene proforma. */
 async function proformaPdf(pedido) {
+  if (pedido.estado === POR_COTIZAR) {
+    throw new AppError(409, `El pedido ${pedido.codigo} todavía no tiene precio: primero envía la cotización desde Ventas.`);
+  }
   const negocio = await configuracionService.obtener();
   return { buffer: await generarProforma(pedido, negocio), nombre: `Proforma ${pedido.codigo}.pdf` };
 }
 
-module.exports = { obtener, obtenerDelCliente, crearPedido, crearPedidoParque, proformaPdf, validoHasta };
+module.exports = { POR_COTIZAR, obtener, obtenerDelCliente, crearPedido, crearPedidoParque, crearSolicitudPorton, proformaPdf, validoHasta };

@@ -4,7 +4,8 @@
 -- Ejecutar UNA sola vez, justo antes de la puesta en marcha. Borra TODOS los clientes, pedidos, pagos, mensajes
 -- (también los no entendidos: si sirven para reentrenar, exportarlos antes con `npm run indicadores`),
 -- historial y movimientos de inventario; quita la madera y los usuarios de prueba, y deja el stock en 0.
--- Conserva el catálogo, los precios del Cedro, los estados, las fases y el usuario Administrador.
+-- Conserva el catálogo (también los diseños de portón), los precios del Cedro, los estados, las fases y el usuario
+-- Administrador.
 --
 -- El historial de pedidos y los pagos no admiten DELETE (triggers fila por fila); TRUNCATE los vacía enteros, y solo
 -- puede hacerlo el dueño de las tablas. Por eso esta limpieza es deliberada y se hace una única vez.

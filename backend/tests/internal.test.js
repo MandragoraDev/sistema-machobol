@@ -8,13 +8,14 @@ const { db, describeConBD, reiniciarBD, tokenAdmin, crearCliente, fijarStockCedr
 
 afterAll(() => db.pool.end());
 
+// Solicitud de cotización de un portón (el precio lo envía Ventas).
 const SOLICITUD = {
   wa_id: '59171234567',
   tipo_porton: 'CORREDIZO',
   ancho_m: 4,
   alto_m: 2.2,
   accesorios: ['MOTOR_CORREDIZO'],
-  fuera_ciudad: false,
+  direccion: 'Barrio Equipetrol, calle 7 Este #12',
 };
 
 describe('Autenticación servicio a servicio (X-Service-Token)', () => {
@@ -41,19 +42,21 @@ describeConBD('API interna para Rasa', () => {
     expect(res.status).toBe(401);
   });
 
-  it('GET /catalogo devuelve los portones con su precio por m² en cada madera, los parques y los accesorios', async () => {
+  it('GET /catalogo devuelve los portones con sus maderas (sin precios), los parques con el suyo, los diseños y los accesorios', async () => {
     const res = await interna('get', '/catalogo');
     expect(res.status).toBe(200);
     const cedro = { madera_id: SOLICITUD.madera_id, madera: 'Cedro 1″' };
     const sinCatalogo = { codigo: null, linea: null, descripcion: null, precio_fijo: null, fotos: [] };
     const [portones, parques] = res.body.categorias;
+    // El precio de un portón lo envía Ventas (2026-12-22): el bot no recibe precios por m² ni de accesorios.
     expect(portones).toEqual({
       nombre: 'Portones',
       productos: [
-        { ...sinCatalogo, nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2', precios: [{ ...cedro, precio_m2: '2470.00' }] },
-        { ...sinCatalogo, nombre: 'Portón Batiente', tipo_porton: 'BATIENTE', modo_precio: 'POR_M2', precios: [{ ...cedro, precio_m2: '2500.00' }] },
+        { ...sinCatalogo, nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2', maderas: [cedro] },
+        { ...sinCatalogo, nombre: 'Portón Batiente', tipo_porton: 'BATIENTE', modo_precio: 'POR_M2', maderas: [cedro] },
       ],
     });
+    expect(res.body.disenos).toEqual([]);
     expect(parques.nombre).toBe('Parques infantiles');
     expect(parques.productos.map((p) => [p.codigo, p.precio_fijo])).toEqual([
       ['MINI_KINDER', '8000.00'],
@@ -73,53 +76,114 @@ describeConBD('API interna para Rasa', () => {
       modo_precio: 'FIJO',
       fotos: [1, 2, 3].map((n) => `${env.urlPublica}/parques/mini-kinder-${n}.jpg`),
     });
-    expect(parques.productos[7]).toMatchObject({ descripcion: 'Con resbalines de plancha.', fotos: [] });
-    expect(res.body.accesorios.map((a) => [a.codigo, a.precio])).toEqual([
-      ['MOTOR_CORREDIZO', '1740.00'],
-      ['MOTOR_BATIENTE', '2088.00'],
-      ['PUERTA_INGRESO', '696.00'],
-    ]);
-  });
-
-  it('POST /cotizaciones calcula el precio real y deja el pedido COTIZADO a nombre del cliente de WhatsApp', async () => {
-    const res = await interna('post', '/cotizaciones').send({ ...SOLICITUD, accesorios: ['motor_corredizo', 'MOTOR_CORREDIZO'] });
-    expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({
-      codigo: expect.stringMatching(/^MCH-\d{4}-0001$/),
-      estado: 'COTIZADO',
-      canal: 'WHATSAPP',
-      cliente: { wa_id: SOLICITUD.wa_id },
-      area_m2: '8.8000',
-      subtotal_base: '21736.00',
-      adicionales: [{ codigo: 'MOTOR_CORREDIZO', precio: '1740.00' }],
-      total_exacto: '23476.00',
-      total_final: '23476.00',
-      madera: { nombre: 'Cedro 1″' },
+    expect(parques.productos[7]).toMatchObject({
+      descripcion: 'Con resbalines de plancha.',
+      fotos: [1, 2, 3].map((n) => `${env.urlPublica}/parques/municipal-mediano-${n}.jpg`),
     });
-  });
-
-  it('GET /maderas ofrece las maderas con precio para el tipo de portón y avisa si el stock alcanza', async () => {
-    await fijarStockCedro(0);
-    const tajibo = await crearMaderaConPrecios({ especie: 'tajibo', espesor: 30, stock: 659.4877, precios: { CORREDIZO: 2900 } });
-
-    const res = await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO', ancho_m: 4, alto_m: 2.2 });
-    expect(res.status).toBe(200);
-    expect(res.body.map(({ id, nombre, precio_m2, stock_suficiente }) => ({ id, nombre, precio_m2, stock_suficiente }))).toEqual([
-      { id: SOLICITUD.madera_id, nombre: 'Cedro 1″', precio_m2: '2470.00', stock_suficiente: false },
-      { id: tajibo, nombre: 'Tajibo 30″', precio_m2: '2900.00', stock_suficiente: true },
+    expect(res.body.accesorios).toEqual([
+      { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', tipo_adicional: 'ACCESORIO', tipo_porton_compatible: 'CORREDIZO' },
+      { codigo: 'MOTOR_BATIENTE', nombre: 'Motor para portón batiente', tipo_adicional: 'ACCESORIO', tipo_porton_compatible: 'BATIENTE' },
+      { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', tipo_adicional: 'ACCESORIO', tipo_porton_compatible: null },
     ]);
-    expect((await interna('get', '/maderas').query({ tipo_porton: 'LEVADIZO' })).status).toBe(400);
   });
 
-  it('POST /cotizaciones exige la madera', async () => {
+  it('POST /solicitudes-porton deja la solicitud para Ventas con el precio sugerido interno, sin devolverle precios al bot', async () => {
+    await db.query("UPDATE configuracion_negocio SET whatsapp_avisos = '59170000999'");
+    avisos.olvidarAvisos();
+    const espia = jest.spyOn(graph, 'enviar');
+    try {
+      const res = await interna('post', '/solicitudes-porton').send({
+        ...SOLICITUD, accesorios: ['motor_corredizo', 'MOTOR_CORREDIZO'], ubicacion: { lat: -17.7633, lng: -63.1955 },
+      });
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({
+        codigo: expect.stringMatching(/^MCH-\d{4}-0001$/), estado: 'COTIZACION_SOLICITADA', estado_nombre: 'Cotización solicitada',
+      });
+
+      // El cotizador calcula igual el precio por m²: queda como precio sugerido para Ventas, con la madera a descontar.
+      const { rows: [pedido] } = await db.query(
+        `SELECT p.canal, p.area_m2, p.total_exacto, p.total_final, p.precio_cotizado, p.direccion_instalacion,
+                p.ubicacion_lat, p.ubicacion_lng, p.madera_requerida_m2 > 0 AS descontara, p.fuera_ciudad, h.motivo
+         FROM pedidos p JOIN historial_pedido h ON h.pedido_id = p.id WHERE p.codigo = $1`,
+        [res.body.codigo],
+      );
+      expect(pedido).toEqual({
+        canal: 'WHATSAPP',
+        area_m2: '8.8000',
+        total_exacto: '23476.00',
+        total_final: '23476.00',
+        precio_cotizado: null,
+        direccion_instalacion: SOLICITUD.direccion,
+        ubicacion_lat: '-17.763300',
+        ubicacion_lng: '-63.195500',
+        descontara: true,
+        fuera_ciudad: false,
+        motivo: 'Cotización de portón solicitada por WhatsApp: espera el precio de Ventas',
+      });
+
+      // La encargada recibe la solicitud con el enlace de Google Maps y el precio sugerido.
+      await esperarPendientes();
+      const avisosEnviados = espia.mock.calls.filter(([numero]) => numero === '59170000999');
+      expect(avisosEnviados).toHaveLength(1);
+      const [titulo, detalle] = avisosEnviados[0][1].template.components[0].parameters.map((p) => p.text);
+      expect(titulo).toBe('🧾 Nueva solicitud de cotización de portón');
+      expect(detalle).toBe(
+        `Pedido ${res.body.codigo} · Juan Pérez (+591 71234567) · Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor `
+          + 'para portón corredizo (medidas referenciales) · Dirección: Barrio Equipetrol, calle 7 Este #12 · Ubicación: '
+          + 'https://www.google.com/maps/search/?api=1&query=-17.7633,-63.1955 · Precio sugerido (interno): 23.476,00 Bs. '
+          + 'Envíale la cotización desde Ventas, en el panel, antes de 24 horas.',
+      );
+    } finally {
+      espia.mockRestore();
+      await db.query('UPDATE configuracion_negocio SET whatsapp_avisos = NULL');
+    }
+  });
+
+  it('POST /solicitudes-porton guarda el diseño elegido del catálogo, que el bot recibe con sus fotos', async () => {
+    await db.query(
+      `INSERT INTO disenos_porton (codigo, tipo_porton, nombre, fotos, activo) VALUES
+         ('CORREDIZO_CLASICO', 'CORREDIZO', 'Clásico', ARRAY['portones/corredizo-clasico-1.jpg'], true),
+         ('BATIENTE_COLONIAL', 'BATIENTE', 'Colonial', '{}', true),
+         ('CORREDIZO_VIEJO', 'CORREDIZO', 'Retirado', '{}', false)`,
+    );
+    const { body: catalogo } = await interna('get', '/catalogo');
+    expect(catalogo.disenos).toEqual([
+      { codigo: 'CORREDIZO_CLASICO', tipo_porton: 'CORREDIZO', nombre: 'Clásico', descripcion: null, fotos: [`${env.urlPublica}/portones/corredizo-clasico-1.jpg`] },
+      { codigo: 'BATIENTE_COLONIAL', tipo_porton: 'BATIENTE', nombre: 'Colonial', descripcion: null, fotos: [] },
+    ]);
+
+    const res = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'corredizo_clasico' });
+    expect(res.status).toBe(201);
+    const { rows: [pedido] } = await db.query(
+      'SELECT d.codigo FROM pedidos p JOIN disenos_porton d ON d.id = p.diseno_id WHERE p.codigo = $1',
+      [res.body.codigo],
+    );
+    expect(pedido.codigo).toBe('CORREDIZO_CLASICO');
+
+    // Un diseño de otro tipo de portón, o que ya no se ofrece, no se acepta.
+    expect((await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'BATIENTE_COLONIAL' })).status).toBe(400);
+    expect((await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'CORREDIZO_VIEJO' })).status).toBe(400);
+  });
+
+  it('POST /solicitudes-porton acepta solo la ubicación de WhatsApp, pero exige la ubicación o la dirección', async () => {
+    const { direccion, ...sinDireccion } = SOLICITUD;
+    const conUbicacion = await interna('post', '/solicitudes-porton').send({ ...sinDireccion, ubicacion: { lat: -17.8, lng: -63.2 } });
+    expect(conUbicacion.status).toBe(201);
+
+    const sinLugar = await interna('post', '/solicitudes-porton').send(sinDireccion);
+    expect(sinLugar.status).toBe(400);
+    expect(sinLugar.body.detalles).toEqual([{ campo: 'direccion', mensaje: 'Falta la ubicación o la dirección de la instalación' }]);
+  });
+
+  it('POST /solicitudes-porton exige la madera', async () => {
     const { madera_id, ...sinMadera } = SOLICITUD;
-    const res = await interna('post', '/cotizaciones').send(sinMadera);
+    const res = await interna('post', '/solicitudes-porton').send(sinMadera);
     expect(res.status).toBe(400);
     expect(res.body.detalles).toEqual([{ campo: 'madera_id', mensaje: 'Elige la madera' }]);
   });
 
-  it('POST /cotizaciones responde 404 si el wa_id no es de un cliente registrado', async () => {
-    const res = await interna('post', '/cotizaciones').send({ ...SOLICITUD, wa_id: '59170000000' });
+  it('POST /solicitudes-porton responde 404 si el wa_id no es de un cliente registrado', async () => {
+    const res = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, wa_id: '59170000000' });
     expect(res.status).toBe(404);
   });
 
@@ -131,9 +195,30 @@ describeConBD('API interna para Rasa', () => {
     ['un accesorio que no existe', { accesorios: ['ALARMA'] }],
     ['el antiguo recargo de transporte (retirado) pedido como accesorio', { accesorios: ['TRANSPORTE_VIATICOS'] }],
     ['un motor incompatible con el tipo de portón', { accesorios: ['MOTOR_BATIENTE'] }],
-  ])('POST /cotizaciones rechaza con 400 %s', async (_caso, cambio) => {
-    const res = await interna('post', '/cotizaciones').send({ ...SOLICITUD, ...cambio });
+    ['una ubicación fuera de rango', { ubicacion: { lat: -100, lng: -63.2 } }],
+    ['una dirección demasiado corta', { direccion: 'ab' }],
+    ['un código de diseño inválido', { diseno: 'clásico moderno' }],
+  ])('POST /solicitudes-porton rechaza con 400 %s', async (_caso, cambio) => {
+    const res = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, ...cambio });
     expect(res.status).toBe(400);
+  });
+
+  it('el bot ya no cotiza portones con precio: POST /cotizaciones no existe', async () => {
+    expect((await interna('post', '/cotizaciones').send(SOLICITUD)).status).toBe(404);
+  });
+
+  it('GET /maderas ofrece solo los nombres de las maderas del tipo de portón: ni precios ni stock', async () => {
+    await fijarStockCedro(0);
+    const tajibo = await crearMaderaConPrecios({ especie: 'tajibo', espesor: 30, stock: 659.4877, precios: { CORREDIZO: 2900 } });
+
+    const res = await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO', ancho_m: 4, alto_m: 2.2 });
+    expect(res.status).toBe(200);
+    expect(res.body.map((m) => [m.id, m.nombre])).toEqual([[SOLICITUD.madera_id, 'Cedro 1″'], [tajibo, 'Tajibo 30″']]);
+    // El precio lo envía Ventas y el stock es información interna (aunque el Cedro esté agotado, se ofrece igual).
+    for (const madera of res.body) {
+      expect(Object.keys(madera).sort()).toEqual(['especie', 'espesor_pulg', 'id', 'nombre']);
+    }
+    expect((await interna('get', '/maderas').query({ tipo_porton: 'LEVADIZO' })).status).toBe(400);
   });
 
   it('GET /negocio devuelve los datos que responde el bot, sin el número del encargado', async () => {
@@ -149,8 +234,11 @@ describeConBD('API interna para Rasa', () => {
   });
 
   it('POST /pedidos/:codigo/reunion: el cliente acepta la cotización y pide una reunión; solo con sus propios pedidos', async () => {
-    const { body: pedido } = await interna('post', '/cotizaciones').send(SOLICITUD);
+    const { body: pedido } = await interna('post', '/cotizaciones/parque').send({ wa_id: SOLICITUD.wa_id, parque: 'MINI_KINDER' });
     expect((await interna('post', `/pedidos/${pedido.codigo}/reunion`).send({ wa_id: '59179999999' })).status).toBe(404);
+    // Un portón que todavía espera el precio de Ventas no tiene cotización que aceptar.
+    const { body: solicitud } = await interna('post', '/solicitudes-porton').send(SOLICITUD);
+    expect((await interna('post', `/pedidos/${solicitud.codigo}/reunion`).send({ wa_id: SOLICITUD.wa_id })).status).toBe(409);
 
     const res = await interna('post', `/pedidos/${pedido.codigo}/reunion`).send({ wa_id: SOLICITUD.wa_id, preferencia: 'El jueves por la tarde' });
     expect(res.status).toBe(200);
@@ -159,14 +247,16 @@ describeConBD('API interna para Rasa', () => {
     expect(otraVez.body.nueva).toBe(false);
   });
 
-  it('GET /pedidos/estado: estado, fase y saldo de los pedidos del cliente que conversa', async () => {
-    const { body: pedido } = await interna('post', '/cotizaciones').send(SOLICITUD);
-    const res = await interna('get', `/pedidos/estado?wa_id=${SOLICITUD.wa_id}&codigo=${pedido.codigo}`);
+  it('GET /pedidos/estado: estado, fase y saldo de los pedidos del cliente; sin precio el portón que espera a Ventas', async () => {
+    const { body: parque } = await interna('post', '/cotizaciones/parque').send({ wa_id: SOLICITUD.wa_id, parque: 'MINI_KINDER' });
+    const { body: solicitud } = await interna('post', '/solicitudes-porton').send(SOLICITUD);
+    const res = await interna('get', `/pedidos/estado?wa_id=${SOLICITUD.wa_id}`);
     expect(res.status).toBe(200);
-    expect(res.body.pedidos).toEqual([expect.objectContaining({
-      codigo: pedido.codigo, estado: 'COTIZADO', fase: null, precio: pedido.total_final, pagado: '0.00', saldo: pedido.total_final,
-    })]);
-    const ajeno = await interna('get', `/pedidos/estado?wa_id=59179999999&codigo=${pedido.codigo}`);
+    expect(res.body.pedidos.slice(0, 2)).toEqual([
+      expect.objectContaining({ codigo: solicitud.codigo, estado: 'COTIZACION_SOLICITADA', precio: null, pagado: '0.00', saldo: null }),
+      expect.objectContaining({ codigo: parque.codigo, estado: 'COTIZADO', fase: null, precio: '8000.00', pagado: '0.00', saldo: '8000.00' }),
+    ]);
+    const ajeno = await interna('get', `/pedidos/estado?wa_id=59179999999&codigo=${parque.codigo}`);
     expect(ajeno.body.pedidos).toEqual([]);
   });
 
@@ -186,8 +276,9 @@ describeConBD('API interna para Rasa', () => {
       expect(avisosEnviados).toHaveLength(1);
       const [titulo, detalle] = avisosEnviados[0][1].template.components[0].parameters.map((p) => p.text);
       expect(titulo).toBe('🙋 Un cliente pide hablar con un asesor');
+      // El último pedido es un portón que espera el precio: el aviso (al personal) muestra el sugerido, como tal.
       expect(detalle).toMatch(
-        /^Juan Pérez \(\+591 71234567\) · Consulta: «me gustaría cotizar un parque» · Último pedido MCH-\d{4}-\d{4} \([^)]+\): Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor/,
+        /^Juan Pérez \(\+591 71234567\) · Consulta: «me gustaría cotizar un parque» · Último pedido MCH-\d{4}-\d{4} \(Cotización solicitada\): Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor para portón corredizo, por cotizar \(sugerido 23\.476,00 Bs\)\.$/,
       );
     } finally {
       espia.mockRestore();

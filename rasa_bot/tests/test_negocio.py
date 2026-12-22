@@ -76,6 +76,14 @@ class EstadoPedido(unittest.TestCase):
     def test_cotizado_no_muestra_saldo(self):
         self.assertNotIn("Saldo", describir_pedido({**self.BASE, "estado": "COTIZADO"}))
 
+    def test_solicitud_de_porton_en_revision_sin_precio(self):
+        pedido = {**self.BASE, "estado": "COTIZACION_SOLICITADA", "precio": None, "saldo": None}
+        self.assertEqual(
+            describir_pedido(pedido),
+            "*MCH-2026-0004*: solicitud de cotización en revisión. "
+            "Le enviaremos la proforma con el precio por este chat en menos de 24 horas.",
+        )
+
     def test_sin_pedidos(self):
         self.assertEqual(describir_pedidos([]), "No encuentro pedidos a su nombre. Si quiere, le cotizo un portón ahora mismo.")
 

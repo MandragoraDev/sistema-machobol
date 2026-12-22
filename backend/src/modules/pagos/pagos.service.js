@@ -62,6 +62,10 @@ async function registrar({ pedido: codigo, monto, metodo, referencia, observacio
     if (ESTADOS_CERRADOS.includes(pedido.estado)) {
       throw new AppError(409, `El pedido ${codigo} está «${pedido.estado_nombre}»: ya no recibe pagos.`);
     }
+    // Un portón que espera la cotización de Ventas todavía no tiene precio (total_final es el sugerido interno).
+    if (pedido.estado === 'COTIZACION_SOLICITADA') {
+      throw new AppError(409, `El pedido ${codigo} todavía no tiene precio: primero envía la cotización al cliente.`);
+    }
     const pagado = aEntero(await pagosRepository.totalVigente(client, pedido.id), 2);
     const saldo = aEntero(pedido.total_final, 2) - pagado;
     if (aEntero(monto, 2) > saldo) {

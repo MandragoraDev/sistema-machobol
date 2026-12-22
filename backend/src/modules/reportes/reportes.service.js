@@ -7,7 +7,7 @@ const reportesRepository = require('./reportes.repository');
 
 const NOMBRE_METODO = { QR: 'QR', EFECTIVO: 'Efectivo', TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque' };
 // Orden del embudo, para los totales por estado.
-const ORDEN_ESTADOS = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK', 'EN_PRODUCCION', 'EN_RUTA', 'ENTREGADO', 'CANCELADO'];
+const ORDEN_ESTADOS = ['COTIZACION_SOLICITADA', 'COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK', 'EN_PRODUCCION', 'EN_RUTA', 'ENTREGADO', 'CANCELADO'];
 
 const TIPOS = ['cobros', 'pedidos', 'madera'];
 

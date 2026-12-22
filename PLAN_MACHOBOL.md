@@ -10,8 +10,10 @@
 Sistema para MACHOBOL (portones y parques infantiles de madera) que automatiza:
 
 - **Ventas por WhatsApp** con un asistente virtual (Rasa) que responde consultas, cotiza y agenda reuniones con un asesor.
-- **Cotización paramétrica** de portones por m², con PDF (precio referencial). El precio final y los pagos se acuerdan
-  en persona; la fabricación empieza con un anticipo del 50 %. Todo el sistema opera en bolivianos (Bs).
+- **Cotización de portones por Ventas** (desde el 2026-12-22): el asistente arma la solicitud (diseño, medidas
+  referenciales, madera, accesorios y ubicación) y la encargada de ventas envía el precio con la proforma en PDF; la
+  fórmula por m² queda como precio sugerido interno. Los parques tienen precio fijo de catálogo. El precio final y los
+  pagos se acuerdan en persona; la fabricación empieza con un anticipo del 50 %. Todo el sistema opera en bolivianos (Bs).
 - **Inventario de madera** en m², con descuento transaccional (ACID) al iniciar la producción.
 - **Seguimiento logístico** de cada pedido en 11 fases de producción (tablero Kanban).
 
@@ -197,10 +199,12 @@ COMMIT;
 
 Son dos dimensiones distintas:
 
-- **Estado** (`estados_pedido`): `COTIZADO → REUNION_SOLICITADA → REUNION_AGENDADA → EN_PRODUCCION → EN_RUTA → ENTREGADO`,
-  más `CANCELADO` y `REVISION_STOCK`. `PENDIENTE_PAGO` (QR de la pasarela) dejó de usarse en el Sprint 6.
-  **Anulación (R-22, Sprint 7):** solo el Admin, con motivo obligatorio, y solo desde `COTIZADO`, `REUNION_SOLICITADA`,
-  `REUNION_AGENDADA` o `REVISION_STOCK`; el pedido pasa a `CANCELADO`. En esos estados todavía no se descontó madera,
+- **Estado** (`estados_pedido`): `COTIZACION_SOLICITADA → COTIZADO → REUNION_SOLICITADA → REUNION_AGENDADA → EN_PRODUCCION →
+  EN_RUTA → ENTREGADO`, más `CANCELADO` y `REVISION_STOCK`. `PENDIENTE_PAGO` (QR de la pasarela) dejó de usarse en el
+  Sprint 6. `COTIZACION_SOLICITADA` (2026-12-22) es la solicitud de un portón que espera el precio de Ventas; los parques
+  nacen `COTIZADO`.
+  **Anulación (R-22, Sprint 7):** solo el Admin, con motivo obligatorio, y solo desde `COTIZACION_SOLICITADA`,
+  `COTIZADO`, `REUNION_SOLICITADA`, `REUNION_AGENDADA` o `REVISION_STOCK`; el pedido pasa a `CANCELADO`. En esos estados todavía no se descontó madera,
   así que el inventario no se toca. Con pagos vigentes se rechaza: primero se anulan los pagos.
 - **Fase de producción** (`fases_produccion`): avanza **estrictamente en orden** (1 → 2 → … → 11), de a un paso.
   Las fases 1 a 10 transcurren `EN_PRODUCCION` (en el taller). Al cerrar la fase 10 (control de calidad y despacho) el
@@ -262,7 +266,8 @@ Cada regla de integridad tiene un nombre (`ck_*`, `uq_*`, `ux_*`), así la API p
 | `movimientos_inventario` | Kardex | `madera_id` FK, `tipo` ENUM(`INGRESO`,`SALIDA`,`AJUSTE`), `cantidad_m2`, `piezas`, `ancho_pulg`, `largo_pies`, `stock_resultante_m2`, `pedido_id` FK NULL, `usuario_id` FK NULL, `motivo` |
 | `estados_pedido` | Catálogo de estados | `codigo` UNIQUE, `nombre` |
 | `fases_produccion` | Fases 1–11 | `orden` UNIQUE CHECK 1–11, `nombre`, `descripcion` |
-| `pedidos` | Cotización → pedido | `codigo` UNIQUE (`MCH-AAAA-NNNN`), `cliente_id`, `producto_id`, `alto_m`, `ancho_m`, `area_m2`, `precio_m2_aplicado`, `subtotal_base`, `total_adicionales`, `total_exacto` (referencial), `total_final` (acordado), `madera_id`, `madera_requerida_m2`, `estado_id`, `fase_actual_id` NULL, `canal` ENUM(`WHATSAPP`,`PANEL`), `creado_por` NULL, `fuera_ciudad`, `fecha_reunion`, `preferencia_reunion`, `fecha_instalacion` |
+| `pedidos` | Cotización → pedido | `codigo` UNIQUE (`MCH-AAAA-NNNN`), `cliente_id`, `producto_id`, `alto_m`, `ancho_m`, `area_m2`, `precio_m2_aplicado`, `subtotal_base`, `total_adicionales`, `total_exacto` (referencial; en un portón por WhatsApp, el precio sugerido interno), `total_final` (acordado), `madera_id`, `madera_requerida_m2`, `estado_id`, `fase_actual_id` NULL, `canal` ENUM(`WHATSAPP`,`PANEL`), `creado_por` NULL, `fuera_ciudad` (ya no lo pregunta el bot), `fecha_reunion`, `preferencia_reunion`, `fecha_instalacion`; desde el 2026-12-22: `diseno_id` NULL, `direccion_instalacion`, `ubicacion_lat`/`ubicacion_lng`, `precio_cotizado`, `nota_cotizacion`, `cotizado_por`, `cotizado_en` |
+| `disenos_porton` | Diseños de portón que muestra el bot, con fotos (2026-12-22; vacío hasta que lleguen las fotos) | `codigo` UNIQUE, `tipo_porton`, `nombre`, `descripcion`, `fotos` TEXT[], `activo` |
 | `pedido_accesorios` | Accesorios del pedido | PK(`pedido_id`,`accesorio_id`), `precio_aplicado` |
 | `historial_pedido` | Trazabilidad inmutable (Sprint 5; reemplazó a `historial_fases`) | `pedido_id`, `estado_anterior_id`, `estado_nuevo_id`, `fase_anterior_id`, `fase_nueva_id`, `total_anterior`, `total_nuevo` (precio acordado, Sprint 6), `usuario_id`, `motivo`, `creado_en` |
 | `pagos` | Pagos registrados a mano (Sprint 6; reemplazó a `pagos_qr`) | `pedido_id` FK, `monto`, `metodo` ENUM(`QR`,`EFECTIVO`,`TRANSFERENCIA`,`CHEQUE`), `referencia`, `registrado_por`, `anulado_en`, `anulado_por`, `motivo_anulacion` (no se borran: se anulan) |
@@ -693,7 +698,9 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     cotización → reunión, y el portón sigue igual.
   - **Panel:** página **Parques infantiles**. Las fichas, listas y avisos describen el parque por su nombre.
   - **Inventario:** un parque no descuenta madera al iniciar la producción (su consumo depende del modelo).
-  - **Pendiente del negocio:** fotos del Municipal Mediano y mejores fotos del Kinder Grande.
+  - **Fotos (2026-12-22):** migración `1793620811000_fotos-de-parques` con 3 fotos del Municipal Mediano (no tenía) y
+    3 del Kinder Grande (tenía una). Son provisorias, autorizadas por el dueño para el proyecto: las del Kinder Grande
+    son capturas chicas. Antes de la puesta en marcha se tomarán fotos definitivas, de mejor calidad.
 - [x] **Anulación de pedidos (R-22, historia de usuario 19; 2026-12-05):** `POST /api/ventas/pedidos/:codigo/anular`
   (solo Admin) con motivo obligatorio, que queda en `historial_pedido`.
   - Solo antes de la producción (`COTIZADO`, `REUNION_SOLICITADA`, `REUNION_AGENDADA`, `REVISION_STOCK`); pasa a
@@ -777,6 +784,45 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
   - **Pruebas:** 220 del backend (6 nuevas) y 62 del asistente (4 nuevas).
   - **Limitación:** las frases clasificadas con confianza alta en la intención equivocada no se detectan. En la
     prueba, «blablabla ñññ zzz» se tomó como «hablar con asesor».
+- [x] **Cotización de portones por Ventas (2026-12-22, pedido del dueño):** el bot ya no da precios de portones.
+  - **Por qué:** el precio de un portón depende del diseño y de la obra; el dueño quiere que lo fije la encargada de
+    ventas. Además: el cliente no debe saber si hay poco stock (es información interna), y los accesorios deben
+    poder elegirse juntos (motor y puerta).
+  - **Bot:** diseño del catálogo (una tarjeta con foto por diseño y «Otro diseño»; si no hay diseños de ese tipo, se
+    salta) → medidas referenciales (confirmadas como antes) → madera (solo nombres) → accesorios (Motor, Puerta de
+    ingreso, **Motor y puerta**, Ninguno; sin precios) → **ubicación**: la de WhatsApp (📎 → Ubicación) o la dirección
+    escrita. Reemplaza la pregunta «¿fuera de la ciudad?»: con la ubicación, Ventas incluye el traslado.
+    - Al final, `action_solicitar_cotizacion` envía la solicitud (`POST /api/internal/solicitudes-porton`, que
+      reemplaza a `/internal/cotizaciones`) y resume lo pedido: «la encargada de ventas le enviará la proforma con el
+      precio por este chat en menos de 24 horas».
+    - Intenciones nuevas: `elegir_diseno`, `compartir_ubicacion`, `aceptar_cotizacion` («Sí, agendar») y
+      `ver_cotizacion` («Ver proforma»). Entidades nuevas: `diseno`, `latitud`, `longitud`, `direccion`.
+    - El webhook convierte la ubicación de WhatsApp en `/compartir_ubicacion{"latitud": …, "longitud": …}`. La
+      dirección escrita solo se toma cuando el bot la pidió, y sus números no cambian las medidas ni la madera.
+  - **Datos:** migración 13 (`1793620812000_cotizacion-de-portones-por-ventas`): estado `COTIZACION_SOLICITADA`, tabla
+    `disenos_porton` (con RLS; empieza vacía) y en `pedidos` el diseño, el lugar de la instalación y la cotización de
+    Ventas (precio, nota, quién y cuándo). `total_exacto` queda como **precio sugerido interno** (fórmula por m²).
+  - **Panel:** filtro **Por cotizar** en Ventas (primero, de la más antigua a la más nueva, con su tiempo de espera) e
+    indicador en el Dashboard. En la ficha: precio sugerido con su desglose, diseño, dirección y «Ver en Google Maps»,
+    y **Enviar cotización** (precio y nota opcional; `POST /api/ventas/pedidos/:codigo/cotizar`, Admin y Ventas).
+    Hasta entonces no hay proforma, pagos ni precio acordado (409).
+  - **Al cliente:** el precio, la proforma (una sola línea con el precio de Ventas, la nota y la validez desde ese día)
+    y los botones «Sí, agendar», «Tengo dudas» y «Ahora no». Fuera de las 24 h, la plantilla
+    `machobol_cotizacion_lista` con «Ver proforma» y «Tengo dudas» (hay que crearla con `npm run whatsapp:plantillas`
+    y esperar la aprobación de Meta). Desde ahí sigue igual: reunión → anticipo → producción.
+  - **Avisos:** «🧾 Nueva solicitud de cotización de portón» al encargado, con el precio sugerido (interno) y el enlace a
+    Google Maps.
+  - **Indicador I1 (Tabla 4):** en un portón cotizado por Ventas termina cuando Ventas envía la cotización
+    (`cotizado_en`); en un parque, al enviar la proforma, como antes.
+  - **Parques:** sin cambios.
+  - **NLU** (20 intenciones, 547 ejemplos): F1 ponderado de intenciones **0,888** en la validación cruzada de 5
+    particiones (antes 0,918) y de entidades 0,898; la más baja, `ver_cotizacion` (0,714), se confunde a veces con
+    `aceptar_cotizacion`. Un primer intento (0,897) leía «de acuerdo» como aceptar una cotización: se corrigieron los
+    ejemplos, y al confirmar las medidas eso cuenta como confirmación (`extract_medidas_confirmadas`).
+  - **Pruebas:** 237 del backend en 22 suites (`cotizacion-porton.test.js` nueva) y 99 del asistente (32 de la solicitud
+    de portón). Guía UAT: 41 casos (UAT-07 a 09 actualizados; UAT-38 a 41 nuevos).
+  - **Pendiente del negocio:** fotos de los diseños de portón y las 2 o 3 maderas reales (se cargan en
+    `disenos_porton` y en Inventario cuando lleguen), y probar el flujo con la encargada de ventas.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
@@ -833,13 +879,14 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | **Moneda** | Todo el sistema opera solo en bolivianos (Bs), sin tipo de cambio. | Todos los montos; `pagos_qr.monto` |
 | **Precios** | Cedro 1″: corredizo 2,470 Bs/m², batiente 2,500 Bs/m²; motor corredizo 1,740; motor batiente 2,088; puerta de ingreso 696. Cada madera tiene su propio precio por m², que fija el Admin. | Seed de `precios_porton` y `accesorios`; panel de Inventario |
 | **Redondeo** | ~~Al múltiplo de 100 Bs~~. **Eliminado el 2026-11-06: se cobra el monto exacto**, con centavos. | Cotizador; migración `1793620805000` |
-| **Madera** | El cliente elige la madera; el bot ofrece las que tienen precio para ese portón (con botón, las que tienen stock suficiente). | `precios_porton` + `GET /api/internal/maderas` |
+| **Madera** | El cliente elige la madera; el bot ofrece las que tienen precio para ese portón. **Desde el 2026-12-22:** solo sus nombres, sin precio ni stock (el stock es información interna). | `precios_porton` + `GET /api/internal/maderas` |
 | **Fases** | Las 11 fases de §2.4 son definitivas. | Seed de `fases_produccion` |
 | **Consumo de madera** | 1 m² de portón consume 1 m² de madera, más un 10 % de merma. | `productos.factor_consumo = 1`, `merma_pct = 10` |
 | **Troca** | m² = ancho (pulg) × largo (pies); el espesor solo clasifica la madera. | Ingreso de inventario (Sprint 2) |
 | **Pago** | ~~Pago total de la cotización por QR~~. **Desde el 2026-11-25:** el bot no cobra; cotiza un precio referencial y agenda una reunión con un asesor, donde se acuerda el precio final. La fabricación empieza con un anticipo del 50 % (editable). Se acepta QR, efectivo, transferencia y cheque; los pagos los registra el Admin. | Sprint 6 |
 | **Validez** | La cotización mantiene su precio referencial 15 días (configurable). | `COTIZACION_VALIDEZ_DIAS` |
-| **Recargo de transporte** | ~~150 Bs fijos fuera de la ciudad~~. **Desde el 2026-11-25:** a 45 minutos o más de la ciudad se cobra un adicional que se acuerda en la reunión. | Sprint 6 |
+| **Recargo de transporte** | ~~150 Bs fijos fuera de la ciudad~~. **Desde el 2026-11-25:** a 45 minutos o más de la ciudad se cobra un adicional que se acuerda en la reunión. **Desde el 2026-12-22**, en un portón, Ventas lo incluye en su precio con la ubicación que envió el cliente. | Sprint 6 y 7 |
+| **Precio de los portones** | **Desde el 2026-12-22:** el bot no da precios de portones. La encargada de ventas envía la cotización desde el panel, en menos de 24 horas; la fórmula por m² queda como precio sugerido interno. Las medidas del cliente son referenciales. | Sprint 7, migración 13 |
 | **Parques infantiles** | Precio fijo de catálogo, sin la fórmula por m². **Desde el 2026-12-02:** 8 modelos en 3 gamas (Kinder, Estándar / Especial y Municipales), de 8.000 a 58.000 Bs, con fotos. Los parques con accesorios de fibra y los miradores los cotiza un asesor. Un parque no descuenta madera automáticamente. | `productos.modo_precio = 'FIJO'`, seed y `frontend/public/parques` |
 | **Compatibilidad** | Cada motor solo aplica a su tipo de portón; la puerta de ingreso y el transporte aplican a ambos. | `accesorios.tipo_porton_compatible` |
 

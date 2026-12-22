@@ -50,7 +50,7 @@ async function tiemposDeRespuesta(client, desde, hasta) {
 async function tiemposDeCotizacion(client, desde, hasta) {
   const { rows } = await client.query(
     `WITH ${INICIOS}
-     SELECT p.codigo, p.creado_en,
+     SELECT p.codigo, p.creado_en, p.cotizado_en,
             (SELECT max(i.inicio) FROM inicios i WHERE i.cliente_id = p.cliente_id AND i.inicio <= p.creado_en) AS inicio,
             (SELECT min(o.creado_en) FROM mensajes_whatsapp o
              WHERE o.cliente_id = p.cliente_id AND o.direccion = 'OUT' AND o.contenido->>'type' = 'document'

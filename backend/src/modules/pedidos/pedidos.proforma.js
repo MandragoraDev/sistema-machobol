@@ -1,8 +1,9 @@
-// Proforma en PDF (PDFKit) con el desglose exacto de la cotización.
+// Proforma en PDF (PDFKit): el desglose exacto de la cotización de un parque (o de un portón cotizado en el panel), o el
+// precio que envió Ventas para un portón pedido por WhatsApp.
 // Las fuentes estándar de PDF solo cubren Latin-1: nada de símbolos fuera de ese rango (como ″).
 const PDFDocument = require('pdfkit');
 const { formatearDecimal, formatearM2, formatearFecha, formatearFechaHora, formatearTelefono, nombreMadera } = require('../../utils/formato');
-const { COLOR, dibujarMarca } = require('../../utils/pdfMarca');
+const { COLOR, dibujarMarca, latin1 } = require('../../utils/pdfMarca');
 
 const X = 50;
 const ANCHO = 512; // carta (612 pt) menos márgenes de 50
@@ -16,8 +17,12 @@ const COL = [
 
 const bs = (texto) => formatearDecimal(texto, 2);
 
-// Los parques del catálogo tienen precio fijo; los portones se cotizan por m².
+// Los parques del catálogo tienen precio fijo; los portones se cotizan por m² (en el panel) o los cotiza Ventas.
 const esParque = (pedido) => !pedido.producto.tipo_porton;
+// Portón pedido por WhatsApp con el precio que envió Ventas (desde el 2026-12-22): sin desglose por m² ni accesorios.
+const cotizadoPorVentas = (pedido) => Boolean(pedido.cotizacion);
+
+const conY = (partes) => (partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0]);
 
 function encabezado(doc, pedido) {
   dibujarMarca(doc, X, 50);
@@ -25,7 +30,7 @@ function encabezado(doc, pedido) {
   doc.fillColor(COLOR.primario).font('Helvetica-Bold').fontSize(16).text('PROFORMA', X, 50, { width: ANCHO, align: 'right' });
   doc.fillColor(COLOR.texto).font('Helvetica').fontSize(10);
   doc.text(`N.º ${pedido.codigo}`, X, 70, { width: ANCHO, align: 'right' });
-  doc.text(`Emitida: ${formatearFecha(pedido.creado_en)}`, X, 84, { width: ANCHO, align: 'right' });
+  doc.text(`Emitida: ${formatearFecha(pedido.cotizacion?.en ?? pedido.creado_en)}`, X, 84, { width: ANCHO, align: 'right' });
   doc.font('Helvetica-Bold').text(`Válida hasta: ${formatearFecha(pedido.valido_hasta)}`, X, 98, { width: ANCHO, align: 'right' });
   doc.moveTo(X, 120).lineTo(X + ANCHO, 120).lineWidth(1).strokeColor(COLOR.primario).stroke();
 }
@@ -58,6 +63,22 @@ function fila(doc, y, celdas, { negrita = false, fondo = null, color = COLOR.tex
 
 function detalle(doc, pedido, y) {
   y = fila(doc, y, ['Descripción', 'Cantidad', 'Precio unit. (Bs)', 'Importe (Bs)'], { negrita: true, fondo: COLOR.crema, color: COLOR.primario });
+  if (cotizadoPorVentas(pedido)) {
+    // Un solo renglón: el portón con sus accesorios, al precio que cotizó Ventas.
+    const diseno = pedido.diseno ? ` «${latin1(pedido.diseno.nombre)}»` : '';
+    const madera = pedido.madera ? `\nMadera: ${nombreMadera(pedido.madera, { pulgadas: ' pulg.' })}` : '';
+    const accesorios = pedido.adicionales.filter((a) => a.tipo_adicional === 'ACCESORIO').map((a) => a.nombre.toLowerCase());
+    const con = accesorios.length ? `\nCon ${conY(accesorios)}` : '';
+    y = fila(doc, y, [
+      `${pedido.producto.nombre}${diseno} de madera, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m de alto `
+        + `(medidas referenciales)${madera}${con}`,
+      '1',
+      bs(pedido.cotizacion.precio),
+      bs(pedido.cotizacion.precio),
+    ]);
+    doc.moveTo(X, y).lineTo(X + ANCHO, y).lineWidth(1).strokeColor(COLOR.primario).stroke();
+    return y + 12;
+  }
   if (esParque(pedido)) {
     // Parque del catálogo: precio fijo por unidad, sin medidas.
     const linea = pedido.producto.linea ? ` (${pedido.producto.linea})` : '';
@@ -84,11 +105,13 @@ function detalle(doc, pedido, y) {
  * el precio acordado con el cliente, se muestra ese.
  */
 function totales(doc, pedido, y) {
-  const lineas = [
-    [esParque(pedido) ? 'Subtotal del parque' : 'Subtotal del portón', bs(pedido.subtotal_base)],
-    ...(Number(pedido.total_adicionales) > 0 ? [['Accesorios', bs(pedido.total_adicionales)]] : []),
-    ...(pedido.precio_acordado ? [['Total referencial de la cotización', bs(pedido.total_exacto)]] : []),
-  ];
+  const lineas = cotizadoPorVentas(pedido)
+    ? [...(pedido.precio_acordado ? [['Precio cotizado', bs(pedido.cotizacion.precio)]] : [])]
+    : [
+      [esParque(pedido) ? 'Subtotal del parque' : 'Subtotal del portón', bs(pedido.subtotal_base)],
+      ...(Number(pedido.total_adicionales) > 0 ? [['Accesorios', bs(pedido.total_adicionales)]] : []),
+      ...(pedido.precio_acordado ? [['Total referencial de la cotización', bs(pedido.total_exacto)]] : []),
+    ];
   for (const [etiqueta, valor] of lineas) {
     doc.fillColor(COLOR.texto).font('Helvetica').fontSize(10).text(etiqueta, X + 162, y, { width: 250, align: 'right' });
     doc.text(valor, X + 427, y, { width: 79, align: 'right' });
@@ -97,15 +120,26 @@ function totales(doc, pedido, y) {
   y += 4;
   doc.rect(X + 262, y, 250, 26).fill(COLOR.primario);
   doc.fillColor(COLOR.crema).font('Helvetica-Bold').fontSize(12)
-    .text(pedido.precio_acordado ? 'PRECIO ACORDADO (Bs)' : 'TOTAL REFERENCIAL (Bs)', X + 270, y + 8);
+    .text(pedido.precio_acordado ? 'PRECIO ACORDADO (Bs)' : cotizadoPorVentas(pedido) ? 'TOTAL COTIZADO (Bs)' : 'TOTAL REFERENCIAL (Bs)', X + 270, y + 8);
   doc.text(bs(pedido.total_final), X + 427, y + 8, { width: 79, align: 'right' });
   return y + 44;
 }
 
+/** Dónde se instala un portón que cotizó Ventas: la dirección que escribió el cliente o la ubicación que envió. */
+function lugarDeInstalacion({ direccion, ubicacion }) {
+  if (direccion) return `Lugar de instalación: ${latin1(direccion).replace(/[.\s]+$/, '')}.`;
+  if (ubicacion) return 'Lugar de instalación: según la ubicación que envió por WhatsApp.';
+  return 'Lugar de instalación: se acuerda con el asesor.';
+}
+
 function condiciones(doc, pedido, negocio, y) {
   const anticipo = `${String(Number(negocio.anticipo_pct)).replace('.', ',')} %`;
+  const porVentas = cotizadoPorVentas(pedido);
   const lineas = [
-    `Precios en bolivianos (Bs). Es un precio referencial, válido hasta el ${formatearFecha(pedido.valido_hasta)}: el precio final se acuerda con el asesor.`,
+    ...(porVentas && pedido.cotizacion.nota ? [`Nota: ${latin1(pedido.cotizacion.nota).replace(/[.\s]+$/, '')}.`] : []),
+    porVentas
+      ? `Precios en bolivianos (Bs). Cotización válida hasta el ${formatearFecha(pedido.valido_hasta)}. Las medidas son referenciales: se confirman con el asesor y, si cambian, el precio se ajusta.`
+      : `Precios en bolivianos (Bs). Es un precio referencial, válido hasta el ${formatearFecha(pedido.valido_hasta)}: el precio final se acuerda con el asesor.`,
     `Para iniciar la fabricación se requiere un anticipo del ${anticipo}; el saldo se paga al momento de la instalación.`,
     `Formas de pago: ${negocio.formas_pago}.`,
     // El tiempo de Configuración es el de un portón; el de cada parque depende del modelo.
@@ -113,14 +147,20 @@ function condiciones(doc, pedido, negocio, y) {
       ? 'Tiempo de fabricación: se confirma con el asesor según el modelo, en 11 etapas, desde el aserradero hasta la instalación.'
       : `Tiempo de fabricación: ${negocio.tiempo_fabricacion.charAt(0).toLowerCase()}${negocio.tiempo_fabricacion.slice(1)}, en 11 etapas, desde el aserradero hasta la instalación.`,
     // Al cotizar un parque el bot no pregunta dónde se instala: lo define la reunión.
-    esParque(pedido)
-      ? 'Lugar de instalación: se acuerda con el asesor (fuera de la ciudad, a 45 minutos o más, el traslado tiene un costo adicional).'
-      : pedido.fuera_ciudad
-        ? 'Instalación fuera de la ciudad (a 45 minutos o más): el costo del traslado se acuerda con el asesor.'
-        : 'Instalación dentro de la ciudad.',
+    lugar(pedido),
   ];
   doc.fillColor(COLOR.primario).font('Helvetica-Bold').fontSize(10).text('Condiciones', X, y);
   doc.fillColor(COLOR.texto).font('Helvetica').fontSize(9).list(lineas, X, y + 16, { bulletRadius: 1.5, textIndent: 10, width: ANCHO });
+}
+
+function lugar(pedido) {
+  if (esParque(pedido)) {
+    return 'Lugar de instalación: se acuerda con el asesor (fuera de la ciudad, a 45 minutos o más, el traslado tiene un costo adicional).';
+  }
+  if (cotizadoPorVentas(pedido)) return lugarDeInstalacion(pedido.instalacion);
+  return pedido.fuera_ciudad
+    ? 'Instalación fuera de la ciudad (a 45 minutos o más): el costo del traslado se acuerda con el asesor.'
+    : 'Instalación dentro de la ciudad.';
 }
 
 function pie(doc) {

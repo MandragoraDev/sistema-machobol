@@ -6,8 +6,8 @@ async function catalogo(req, res) {
   res.json(await internalService.catalogo());
 }
 
-async function cotizar(req, res) {
-  res.status(201).json(await internalService.cotizar(validar(esquemas.cotizacion, req.body)));
+async function solicitarCotizacionPorton(req, res) {
+  res.status(201).json(await internalService.solicitarCotizacionPorton(validar(esquemas.solicitudPorton, req.body)));
 }
 
 async function cotizarParque(req, res) {
@@ -40,5 +40,5 @@ async function registrarNoEntendido(req, res) {
 }
 
 module.exports = {
-  catalogo, cotizar, cotizarParque, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor, registrarNoEntendido,
+  catalogo, solicitarCotizacionPorton, cotizarParque, maderas, negocio, estadoPedidos, solicitarReunion, solicitarAsesor, registrarNoEntendido,
 };

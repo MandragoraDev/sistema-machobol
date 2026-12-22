@@ -9,7 +9,8 @@ router.use(autenticarServicio);
 
 router.get('/catalogo', controller.catalogo);
 router.get('/maderas', controller.maderas);
-router.post('/cotizaciones', controller.cotizar);
+// Portones: la solicitud va a Ventas, que envía el precio (el bot no cotiza portones). Parques: precio fijo del catálogo.
+router.post('/solicitudes-porton', controller.solicitarCotizacionPorton);
 router.post('/cotizaciones/parque', controller.cotizarParque);
 router.get('/negocio', controller.negocio);
 router.get('/pedidos/estado', controller.estadoPedidos);

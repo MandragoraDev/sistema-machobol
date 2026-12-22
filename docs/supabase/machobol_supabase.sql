@@ -2,7 +2,7 @@
 -- MACHOBOL: creación completa de la base de datos en Supabase (SQL Editor)
 --
 -- Ejecutar UNA sola vez, sobre un proyecto vacío. Todo corre en una transacción: si algo falla, no queda nada a medias.
--- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-09 (11 migraciones).
+-- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-22 (13 migraciones).
 -- No editar a mano: los cambios futuros se hacen con una migración nueva y `npm run db:migrate`.
 --
 -- Después de ejecutarlo, falta solo el usuario Administrador: lo crea `npm run db:seed` con los datos del .env
@@ -773,6 +773,83 @@ ALTER TABLE mensajes_no_entendidos ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620810000_registro-de-no-entendidos', now());
 
 -- ====================================================================================================
+-- Migración 1793620811000_fotos-de-parques
+-- ====================================================================================================
+
+-- Solo actualiza las fotos de dos parques que ya existen; en una base nueva no cambia nada (los carga el seed, abajo).
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620811000_fotos-de-parques', now());
+
+-- ====================================================================================================
+-- Migración 1793620812000_cotizacion-de-portones-por-ventas
+-- ====================================================================================================
+
+-- Cotización de portones por Ventas (pedido del dueño, 2026-12-22). El bot ya no da precios de portones: el cliente
+-- elige el diseño, da sus medidas referenciales, la madera, los accesorios y la ubicación, y la solicitud llega a la
+-- encargada de ventas. Ella la revisa en el panel y le envía la proforma con su precio; desde ahí sigue igual
+-- (reunión → anticipo → producción). Los parques no cambian: siguen con su precio fijo.
+
+-- 1. Estado nuevo, antes de COTIZADO: la solicitud espera el precio de Ventas.
+INSERT INTO estados_pedido (codigo, nombre, descripcion) VALUES
+  ('COTIZACION_SOLICITADA', 'Cotización solicitada',
+   'El cliente pidió por WhatsApp la cotización de un portón; Ventas la revisa y le envía la proforma con el precio.')
+ON CONFLICT (codigo) DO NOTHING;
+UPDATE estados_pedido SET descripcion = 'Cotización enviada al cliente, con precio de Ventas o del catálogo.'
+WHERE codigo = 'COTIZADO';
+
+-- 2. Catálogo de diseños de portón, con sus fotos (rutas relativas al panel, como las de los parques). Empieza vacío:
+--    sin diseños activos para un tipo, el bot pasa directo a las medidas.
+CREATE TABLE disenos_porton (
+  id              INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  -- Identificador estable que usan los botones del asistente ("CORREDIZO_CLASICO").
+  codigo          VARCHAR(40)   NOT NULL,
+  tipo_porton     tipo_porton   NOT NULL,
+  nombre          VARCHAR(80)   NOT NULL,
+  descripcion     TEXT,
+  fotos           TEXT[]        NOT NULL DEFAULT '{}',
+  activo          BOOLEAN       NOT NULL DEFAULT true,
+  creado_en       TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  actualizado_en  TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  CONSTRAINT uq_disenos_porton_codigo UNIQUE (codigo),
+  CONSTRAINT ck_disenos_porton_codigo CHECK (codigo ~ '^[A-Z0-9_]{2,40}$'),
+  CONSTRAINT ck_disenos_porton_nombre CHECK (length(btrim(nombre)) > 0)
+);
+
+CREATE TRIGGER trg_disenos_porton_actualizado_en BEFORE UPDATE ON disenos_porton
+  FOR EACH ROW EXECUTE FUNCTION fn_set_actualizado_en();
+
+-- 3. Pedido: diseño elegido, lugar de la instalación y cotización de Ventas.
+--    total_exacto queda como el precio sugerido interno (el cálculo por m² que solo ve el personal); precio_cotizado
+--    es el que envió Ventas, y total_final nace igual a él (después puede cambiar en la reunión).
+ALTER TABLE pedidos
+  ADD COLUMN diseno_id              INTEGER       REFERENCES disenos_porton (id),
+  -- Dirección escrita por el cliente (calles, barrio, referencias) o la que acompaña su ubicación de WhatsApp.
+  ADD COLUMN direccion_instalacion  TEXT,
+  -- Ubicación enviada desde WhatsApp (📎 → Ubicación).
+  ADD COLUMN ubicacion_lat          NUMERIC(9,6),
+  ADD COLUMN ubicacion_lng          NUMERIC(9,6),
+  ADD COLUMN precio_cotizado        NUMERIC(12,2),
+  -- Nota para el cliente que sale en la proforma (p. ej. "Incluye instalación").
+  ADD COLUMN nota_cotizacion        TEXT,
+  ADD COLUMN cotizado_por           INTEGER       REFERENCES usuarios (id),
+  ADD COLUMN cotizado_en            TIMESTAMPTZ,
+  ADD CONSTRAINT ck_pedidos_ubicacion CHECK (
+    (ubicacion_lat IS NULL AND ubicacion_lng IS NULL)
+    OR (ubicacion_lat BETWEEN -90 AND 90 AND ubicacion_lng BETWEEN -180 AND 180)
+  ),
+  ADD CONSTRAINT ck_pedidos_direccion CHECK (direccion_instalacion IS NULL OR length(btrim(direccion_instalacion)) > 0),
+  ADD CONSTRAINT ck_pedidos_cotizacion_completa CHECK (
+    (precio_cotizado IS NULL AND cotizado_en IS NULL AND nota_cotizacion IS NULL)
+    OR (precio_cotizado > 0 AND cotizado_en IS NOT NULL)
+  );
+
+CREATE INDEX ix_pedidos_diseno ON pedidos (diseno_id) WHERE diseno_id IS NOT NULL;
+
+-- 4. Como el resto de las tablas: la API pública de Supabase no la ve (ver 1793620807000_proteger-api-de-supabase).
+ALTER TABLE disenos_porton ENABLE ROW LEVEL SECURITY;
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620812000_cotizacion-de-portones-por-ventas', now());
+
+-- ====================================================================================================
 -- Datos base del sistema (equivalente a `npm run db:seed`, sin el usuario Administrador)
 -- ====================================================================================================
 
@@ -813,11 +890,11 @@ FROM categorias_producto c, (VALUES
   ('MINI_KINDER', 'Parque Mini Kinder', 'Gama Kinder', NULL, 8000, ARRAY['parques/mini-kinder-1.jpg', 'parques/mini-kinder-2.jpg', 'parques/mini-kinder-3.jpg']),
   ('KINDER_ESPECIAL', 'Parque Kinder Especial', 'Gama Kinder', NULL, 15000, ARRAY['parques/kinder-especial-1.jpg', 'parques/kinder-especial-2.jpg', 'parques/kinder-especial-3.jpg']),
   ('KINDER_MEDIANO', 'Parque Kinder Mediano', 'Gama Kinder', NULL, 25000, ARRAY['parques/kinder-mediano-1.jpg', 'parques/kinder-mediano-2.jpg']),
-  ('KINDER_GRANDE', 'Parque Kinder Grande', 'Gama Kinder', NULL, 45000, ARRAY['parques/kinder-grande-1.jpg']),
+  ('KINDER_GRANDE', 'Parque Kinder Grande', 'Gama Kinder', NULL, 45000, ARRAY['parques/kinder-grande-1.jpg', 'parques/kinder-grande-2.jpg', 'parques/kinder-grande-3.jpg']),
   ('ESTANDAR_MEDIANO', 'Parque Estándar Mediano', 'Estándar / Especial', NULL, 20000, ARRAY['parques/estandar-mediano-1.jpg', 'parques/estandar-mediano-2.jpg', 'parques/estandar-mediano-3.jpg']),
   ('ESTANDAR_GRANDE', 'Parque Estándar Grande', 'Estándar / Especial', NULL, 28000, ARRAY['parques/estandar-grande-1.jpg', 'parques/estandar-grande-2.jpg', 'parques/estandar-grande-3.jpg']),
   ('ESPECIAL_MEDIANO', 'Parque Especial Mediano', 'Estándar / Especial', NULL, 22000, ARRAY['parques/especial-mediano-1.jpg', 'parques/especial-mediano-2.jpg', 'parques/especial-mediano-3.jpg']),
-  ('MUNICIPAL_MEDIANO', 'Parque Municipal Mediano', 'Parques municipales', 'Con resbalines de plancha.', 58000, ARRAY[]::text[])
+  ('MUNICIPAL_MEDIANO', 'Parque Municipal Mediano', 'Parques municipales', 'Con resbalines de plancha.', 58000, ARRAY['parques/municipal-mediano-1.jpg', 'parques/municipal-mediano-2.jpg', 'parques/municipal-mediano-3.jpg'])
 ) AS v(codigo, nombre, linea, descripcion, precio, fotos)
 WHERE c.nombre = 'Parques infantiles'
 ON CONFLICT (nombre) DO NOTHING;
@@ -831,7 +908,8 @@ SELECT codigo, nombre, tipo::tipo_adicional, precio, compatible::tipo_porton FRO
 ON CONFLICT (codigo) DO NOTHING;
 
 INSERT INTO estados_pedido (codigo, nombre, descripcion) VALUES
-  ('COTIZADO', 'Cotizado', 'Cotización emitida con precio referencial.'),
+  ('COTIZACION_SOLICITADA', 'Cotización solicitada', 'El cliente pidió por WhatsApp la cotización de un portón; Ventas la revisa y le envía la proforma con el precio.'),
+  ('COTIZADO', 'Cotizado', 'Cotización enviada al cliente, con precio de Ventas o del catálogo.'),
   ('REUNION_SOLICITADA', 'Reunión solicitada', 'El cliente aceptó la cotización y pidió una reunión con un asesor.'),
   ('REUNION_AGENDADA', 'Reunión agendada', 'El asesor fijó la reunión para acordar el precio final y los pagos.'),
   ('EN_PRODUCCION', 'En producción', 'Anticipo recibido y madera descontada; avanza por las fases 1 a 10.'),

@@ -546,6 +546,83 @@ nlu:
       - cobran por ir a otra ciudad?
       - cuánto cobran el traslado a provincia
 
+  # Solicitud de cotización de portón (2026-12-22). El diseño lo elige casi siempre el botón «Elegir este» de su
+  # tarjeta (/elegir_diseno{"diseno": "CODIGO"}); escrito, el cliente suele pedir otro diseño.
+  - intent: elegir_diseno
+    examples: |
+      - quiero otro diseño
+      - tengo mi propio diseño
+      - ninguno de esos diseños
+      - quiero un diseño diferente
+      - tengo un diseño en mente
+      - quiero un diseño personalizado
+      - tengo una foto del diseño que quiero
+      - me gusta ese diseño
+      - quiero ese diseño
+      - elijo este diseño
+      - el primer diseño
+      - el diseño de la segunda foto
+      - ese diseño me gusta mucho
+      - quiero otro modelo
+
+  # "Le mando mi ubicación" (el cliente envía la suya). No confundir con consultar_informacion: "mándeme su ubicación"
+  # pregunta dónde está el negocio. La ubicación misma llega como /compartir_ubicacion{"latitud": ..., "longitud": ...}.
+  - intent: compartir_ubicacion
+    examples: |
+      - le mando mi ubicación
+      - le envío mi ubicación
+      - te mando mi ubicación
+      - ahí le va mi ubicación
+      - le comparto mi ubicación
+      - le paso mi ubicación
+      - esta es mi ubicación
+      - ya le mandé la ubicación
+      - le envío la ubicación de mi casa
+      - le mando la ubicación por whatsapp
+      - cómo le mando mi ubicación?
+      - le puedo mandar mi ubicación?
+      - le comparto la ubicación del terreno
+      - le mando la ubicación en un rato
+      - ubicación enviada
+
+  # Responde a la cotización que le envió Ventas: quiere agendar la reunión con el asesor.
+  - intent: aceptar_cotizacion
+    examples: |
+      - acepto la cotización
+      - acepto la proforma
+      - acepto el precio
+      - me parece bien el precio, agendemos
+      - sí, quiero agendar la reunión
+      - quiero agendar la reunión
+      - agendemos la reunión
+      - agendar reunión
+      - quiero avanzar con la cotización
+      - la cotización está bien, agendemos
+      - me conviene el precio, quiero la reunión
+      - me gustó la proforma, agendemos
+      - quiero reunirme con el asesor por la cotización
+      - acepto la cotización [MCH-2026-0012](codigo_pedido)
+      - quiero agendar la reunión del pedido [MCH-2026-0031](codigo_pedido)
+      - acepto el precio del pedido [mch-2026-0008](codigo_pedido)
+
+  # La proforma de una cotización que ya tiene (la reenvía el backend en PDF).
+  - intent: ver_cotizacion
+    examples: |
+      - ver proforma
+      - muéstreme la proforma
+      - mándeme la proforma
+      - envíeme la proforma en pdf
+      - no me llegó la proforma
+      - me reenvía la proforma
+      - necesito mi cotización otra vez
+      - me puede enviar de nuevo la proforma
+      - dónde está mi proforma
+      - quiero la proforma de mi portón
+      - cuál es el precio que me cotizaron
+      - muéstreme mi cotización
+      - la proforma del pedido [MCH-2026-0012](codigo_pedido)
+      - reenvíeme la cotización [MCH-2026-0027](codigo_pedido)
+
   - synonym: corredizo
     examples: |
       - corrediza

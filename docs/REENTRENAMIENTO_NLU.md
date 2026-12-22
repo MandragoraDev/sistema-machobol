@@ -84,7 +84,9 @@ En `rasa_bot`:
 - **Criterio de aceptación:** F1 ponderado de intenciones de **0,85 o más** en la validación cruzada de 5 particiones.
   - `resumen_validacion.py` lo comprueba y termina con error si no se cumple.
   - Con `--anterior` muestra cuánto subió o bajó cada intención respecto de la validación anterior.
-- **Referencia:** el 2 de diciembre de 2026, el F1 era **0,918**, con 16 intenciones y 488 ejemplos.
+- **Referencia:** el 2 de diciembre de 2026, el F1 era **0,918**, con 16 intenciones y 488 ejemplos. El 22 de
+  diciembre, con las 4 intenciones de la solicitud de portón (20 intenciones y 547 ejemplos), es **0,888**
+  (`results/cv-20261222`, la base para comparar con `--anterior`).
 - **Si no se cumple, no se despliega.** Se revisan las frases agregadas (suelen ser ambiguas entre dos intenciones), se
   corrigen o se quitan, y se repite el paso 5.
 

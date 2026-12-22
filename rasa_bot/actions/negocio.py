@@ -108,7 +108,9 @@ def _fecha_dia(iso_dia: Text) -> Text:
 def describir_pedido(pedido: Dict[Text, Any]) -> Text:
     """Una línea con el estado de un pedido, como la ve el cliente."""
     codigo, estado = pedido["codigo"], pedido["estado"]
-    if estado == "COTIZADO":
+    if estado == "COTIZACION_SOLICITADA":
+        linea = "solicitud de cotización en revisión. Le enviaremos la proforma con el precio por este chat en menos de 24 horas."
+    elif estado == "COTIZADO":
         linea = "cotizado. Si la cotización le parece bien, podemos agendar una reunión con un asesor."
     elif estado == "REUNION_SOLICITADA":
         linea = "reunión solicitada. Un asesor le escribirá para confirmar el día y la hora."
@@ -128,7 +130,8 @@ def describir_pedido(pedido: Dict[Text, Any]) -> Text:
 
     if estado in ("EN_PRODUCCION", "EN_RUTA") and pedido.get("fecha_instalacion"):
         linea += f" Instalación programada para el {_fecha_dia(pedido['fecha_instalacion'])}."
-    if Decimal(pedido["pagado"]) > 0 and Decimal(pedido["saldo"]) > 0:
+    # Una solicitud que Ventas todavía no cotizó no tiene precio ni saldo (llegan como null).
+    if pedido.get("saldo") is not None and Decimal(pedido["pagado"]) > 0 and Decimal(pedido["saldo"]) > 0:
         linea += f" Saldo pendiente: {formatear_bs(pedido['saldo'])} Bs."
     return f"*{codigo}*: {linea}"
 

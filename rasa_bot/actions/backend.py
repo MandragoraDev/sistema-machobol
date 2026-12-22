@@ -1,6 +1,7 @@
 """Cliente del backend de MACHOBOL: endpoints /api/internal/*, autenticados con el header X-Service-Token.
 
-Rasa nunca calcula precios ni toca la base de datos (PLAN §1): todo lo pide aquí.
+Rasa nunca calcula precios ni toca la base de datos (PLAN §1): todo lo pide aquí. Desde el 2026-12-22 tampoco recibe
+precios de portones: los envía Ventas, con la proforma.
 """
 import asyncio
 import os
@@ -13,7 +14,7 @@ import aiohttp
 API_URL = os.environ.get("MACHOBOL_API_URL", "http://localhost:4000/api").rstrip("/")
 SERVICE_TOKEN = os.environ.get("SERVICE_TOKEN", "")
 _TIEMPO_MAXIMO = aiohttp.ClientTimeout(total=10)
-# Precios y accesorios cambian poco: un minuto de caché evita pedir el catálogo en cada pregunta.
+# El catálogo (productos, diseños y accesorios) cambia poco: un minuto de caché evita pedirlo en cada pregunta.
 _VIGENCIA_CATALOGO_S = 60
 
 _catalogo: Optional[Dict[str, Any]] = None
@@ -53,17 +54,14 @@ async def obtener_catalogo() -> Dict[str, Any]:
     return _catalogo
 
 
-async def maderas_disponibles(tipo_porton: str, ancho_m=None, alto_m=None) -> List[Dict[str, Any]]:
-    """Maderas activas con precio para ese tipo de portón. Con las medidas, indica si alcanza el stock."""
-    consulta = {"tipo_porton": tipo_porton.upper()}
-    if ancho_m is not None and alto_m is not None:
-        consulta.update(ancho_m=str(ancho_m), alto_m=str(alto_m))
-    return await _solicitar("GET", f"/internal/maderas?{urlencode(consulta)}")
+async def maderas_disponibles(tipo_porton: str) -> List[Dict[str, Any]]:
+    """Maderas en que se fabrica ese tipo de portón: solo sus nombres (ni precios ni stock)."""
+    return await _solicitar("GET", f"/internal/maderas?{urlencode({'tipo_porton': tipo_porton.upper()})}")
 
 
-async def cotizar(datos: Dict[str, Any]) -> Dict[str, Any]:
-    """Calcula el precio con el cotizador del backend y crea el pedido COTIZADO."""
-    return await _solicitar("POST", "/internal/cotizaciones", datos)
+async def solicitar_cotizacion_porton(datos: Dict[str, Any]) -> Dict[str, Any]:
+    """Deja la solicitud de cotización del portón para Ventas (sin precio). Devuelve { codigo, estado, estado_nombre }."""
+    return await _solicitar("POST", "/internal/solicitudes-porton", datos)
 
 
 async def cotizar_parque(wa_id: str, codigo: str) -> Dict[str, Any]:

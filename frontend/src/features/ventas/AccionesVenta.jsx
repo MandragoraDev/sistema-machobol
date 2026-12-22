@@ -142,7 +142,9 @@ export default function AccionesVenta({ pedido, rol, onHecho }) {
               </div>
               <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
                 <Ayuda id={ids.ayudaPrecio}>
-                  Referencial de la cotización: {formatearBs(pedido.total_exacto)} Bs. El cambio queda en el historial.
+                  {pedido.cotizacion
+                    ? `Cotizado por Ventas: ${formatearBs(pedido.cotizacion.precio)} Bs.`
+                    : `Referencial de la cotización: ${formatearBs(pedido.total_exacto)} Bs.`} El cambio queda en el historial.
                 </Ayuda>
                 <Boton
                   type="submit"

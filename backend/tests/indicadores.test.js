@@ -101,6 +101,19 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     await mensaje(b, 'OUT', '11:30:01', texto('Disculpe, en este momento no puedo responderle. Ya avisé a un asesor'));
     codigos.p2 = (await pedidosService.crearPedidoParque('MINI_KINDER', { clienteId: b.id, canal: 'WHATSAPP' })).codigo;
     await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:31:00-04:00' WHERE codigo = $1", [codigos.p2]);
+    // Beto también pidió un portón (sin precio en el bot): Ventas le envió la cotización a las 12:00, 1 h después del
+    // inicio de su conversación. Si estaba fuera de las 24 h, la proforma sale recién cuando él toca «Ver proforma».
+    codigos.p6 = (await pedidosService.crearSolicitudPorton(
+      { ...porton, direccion: 'Barrio Hamacas, calle 5' },
+      { clienteId: b.id, canal: 'WHATSAPP' },
+    )).codigo;
+    await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:32:00-04:00' WHERE codigo = $1", [codigos.p6]);
+    await db.query(
+      `UPDATE pedidos SET precio_cotizado = 22000, total_final = 22000, cotizado_en = '2026-11-20T12:00:00-04:00',
+         estado_id = (SELECT id FROM estados_pedido WHERE codigo = 'COTIZADO')
+       WHERE codigo = $1`,
+      [codigos.p6],
+    );
 
     // Producción: p3 entra directo; p4 queda sin madera (quiebre) y entra al reponerla; p5 se rompe a propósito.
     await fijarStockCedro(100);
@@ -129,10 +142,11 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     expect(respuesta.p95).toBeCloseTo(8.6, 10);
   });
 
-  it('I1 (Tabla 4): desde el inicio de la conversación hasta el envío de la proforma', async () => {
+  it('I1 (Tabla 4): desde el inicio de la conversación hasta la proforma, o hasta la cotización de Ventas en un portón', async () => {
     const { cotizacion } = await calcularEnLectura();
-    // La conversación de Ana empezó a las 10:00 (la de las 7:00 es otra: pasaron 3 h) y la proforma salió a las 10:05:04.
-    expect(cotizacion).toMatchObject({ n: 1, mediana: 304, pedidos: 2, sin_proforma: 1 });
+    // La conversación de Ana empezó a las 10:00 (la de las 7:00 es otra: pasaron 3 h) y la proforma salió a las 10:05:04:
+    // 304 s. La de Beto empezó a las 11:00 y Ventas le cotizó el portón a las 12:00: 3600 s. Su parque no tuvo proforma.
+    expect(cotizacion).toMatchObject({ n: 2, mediana: 1952, minimo: 304, maximo: 3600, pedidos: 3, sin_proforma: 1, por_ventas: 1 });
   });
 
   it('I2 (Tabla 4): quiebres de stock entre los pedidos que intentaron iniciar la producción', async () => {
@@ -143,7 +157,8 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
 
   it('I3 (Tabla 4): pedidos con trazabilidad completa; detecta un cambio que no pasó por el historial', async () => {
     const { trazabilidad } = await calcularEnLectura();
-    expect(trazabilidad).toMatchObject({ pedidos: 5, completos: 4, porcentaje: 80 });
+    expect(trazabilidad).toMatchObject({ pedidos: 6, completos: 5 });
+    expect(trazabilidad.porcentaje).toBeCloseTo(83.33, 2);
     expect(trazabilidad.incompletos).toEqual([
       { codigo: codigos.p5, motivo: 'su estado actual (EN_PRODUCCION, fase 3) no coincide con el último registro (EN_PRODUCCION, fase 1)' },
     ]);
@@ -156,7 +171,7 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     expect(contexto).toMatchObject({ conversaciones: 3, clientes: 2, entrantes: 6, salientes: 11, plantillas: 5, no_entendidos: 1 });
     expect(contexto.tasa_no_entendidos).toBeCloseTo(16.67, 2);
     expect(contexto.pedidos).toEqual([
-      { producto: 'Portón Corredizo', pedidos: 4, whatsapp: 1, anulados: 0 },
+      { producto: 'Portón Corredizo', pedidos: 5, whatsapp: 2, anulados: 0 },
       { producto: 'Parque Mini Kinder', pedidos: 1, whatsapp: 1, anulados: 0 },
     ]);
     // Fuera del rango no hay mensajes de esas conversaciones.
@@ -179,7 +194,8 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     const informe = generarInforme(resultado, { base: 'localhost', archivoCsv: 'no-entendidos.csv' });
     expect(informe).toContain('## I2 (Tabla 3): tiempo de respuesta del agente');
     expect(informe).toContain('| 5 | 3,6 s | 2,0 s | 8,6 s | 1,0 s | 10,0 s |');
-    expect(informe).toContain(`| 5 | 4 | 80,0 % |`);
+    expect(informe).toContain(`| 6 | 5 | 83,3 % |`);
+    expect(informe).toContain('Pedidos por WhatsApp en el período: 3. Cotizados por Ventas: 1. Sin proforma registrada: 1.');
   });
 
   it('corre en una transacción de solo lectura: PostgreSQL rechaza cualquier escritura', async () => {

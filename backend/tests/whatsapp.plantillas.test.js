@@ -44,6 +44,20 @@ describe('Plantillas aprobadas', () => {
     });
   });
 
+  it('con botones de respuesta rápida, fija el payload que llega al tocar cada uno', () => {
+    const mensaje = mensajeDePlantilla(PLANTILLAS.COTIZACION_LISTA, ['MCH-2026-0007', 'Portón. Precio: 23.500,00 Bs.'], [
+      '/ver_cotizacion{"codigo_pedido":"MCH-2026-0007"}', '/hablar_con_asesor',
+    ]);
+    expect(mensaje.template.components.slice(1)).toEqual([
+      { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: '/ver_cotizacion{"codigo_pedido":"MCH-2026-0007"}' }] },
+      { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: '/hablar_con_asesor' }] },
+    ]);
+    expect(textoVisible(mensaje)).toBe('Hola, le escribimos de MACHOBOL: la cotización de su pedido MCH-2026-0007 está lista.\n\n'
+      + 'Portón. Precio: 23.500,00 Bs.\n\nToque «Ver proforma» para recibirla en PDF y agendar una reunión con un asesor.');
+    // Los títulos de los botones de una plantilla tienen como máximo 25 caracteres.
+    expect(PLANTILLAS.COTIZACION_LISTA.botones.every((b) => b.length <= 25)).toBe(true);
+  });
+
   it('muestra el texto que ve el destinatario, de una plantilla o de un mensaje de texto', () => {
     const aviso = mensajeDePlantilla(PLANTILLAS.AVISO_ENCARGADO, ['⚠️ Stock bajo', 'Cedro 1″ quedó con 5,32 m².']);
     expect(textoVisible(aviso)).toBe(

@@ -4,8 +4,8 @@ import Dialogo from '../../components/Dialogo.jsx';
 import { Alerta, Boton, Campo, ErrorApi, claseInput } from '../../components/ui.jsx';
 import { formatearBs } from '../../utils/formato.js';
 
-// Se anula hasta antes de la producción (R-22). La API vuelve a comprobarlo todo.
-export const ESTADOS_ANULABLES = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK'];
+// Se anula hasta antes de la producción (R-22), también una solicitud que espera la cotización. La API vuelve a comprobarlo.
+export const ESTADOS_ANULABLES = ['COTIZACION_SOLICITADA', 'COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK'];
 
 /**
  * Botón "Anular pedido" (solo Admin) con un diálogo que exige el motivo. Envía el estado que se ve en la ficha: si el

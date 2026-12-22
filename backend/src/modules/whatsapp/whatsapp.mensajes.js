@@ -60,10 +60,30 @@ function extraerFallos(notificacion) {
   return fallos;
 }
 
+const coordenada = (valor, maximo) => (typeof valor === 'number' && Number.isFinite(valor) && Math.abs(valor) <= maximo
+  ? Math.round(valor * 1e6) / 1e6
+  : null);
+
 /**
- * Texto que se reenvía a Rasa, o null si el tipo de mensaje no se procesa (audio, imagen, ubicación…).
+ * La ubicación que envía el cliente (📎 → Ubicación), como si tocara un botón: /compartir_ubicacion{"latitud": …,
+ * "longitud": …, "direccion": "…"}. La dirección es el nombre o la dirección del lugar, si eligió uno de la lista.
+ */
+function ubicacionParaRasa(ubicacion) {
+  const latitud = coordenada(ubicacion?.latitude, 90);
+  const longitud = coordenada(ubicacion?.longitude, 180);
+  if (latitud === null || longitud === null) return null;
+  const lugar = [ubicacion.name, ubicacion.address]
+    .filter((parte) => typeof parte === 'string' && parte.trim())
+    .map((parte) => parte.replace(/\s+/g, ' ').trim())
+    .join(', ')
+    .slice(0, 300);
+  return `/compartir_ubicacion${JSON.stringify({ latitud, longitud, ...(lugar && { direccion: lugar }) })}`;
+}
+
+/**
+ * Texto que se reenvía a Rasa, o null si el tipo de mensaje no se procesa (audio, imagen…).
  * En texto libre se quita la "/" inicial: en Rasa, "/intent{...}" fuerza un intent con entidades,
- * y eso solo debe llegar desde los botones que envía el propio bot.
+ * y eso solo debe llegar desde los botones que envía el propio bot (o, armado aquí, desde una ubicación).
  */
 function textoParaRasa(mensaje) {
   switch (mensaje.type) {
@@ -75,6 +95,8 @@ function textoParaRasa(mensaje) {
     }
     case 'button': // respuesta rápida de una plantilla
       return mensaje.button?.payload || mensaje.button?.text || null;
+    case 'location':
+      return ubicacionParaRasa(mensaje.location);
     default:
       return null;
   }
@@ -143,4 +165,4 @@ function aMensajesWhatsApp(respuestasRasa) {
   return salida;
 }
 
-module.exports = { extraerMensajes, extraerFallos, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto };
+module.exports = { extraerMensajes, extraerFallos, textoParaRasa, aMensajesWhatsApp, mensajeDeTexto, mensajeConBotones: interactivo };

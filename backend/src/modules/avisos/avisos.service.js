@@ -1,5 +1,5 @@
-// Avisos al encargado del negocio por WhatsApp: madera insuficiente, stock bajo, solicitudes de reunión, clientes que
-// piden un asesor y mensajes que el asistente no pudo responder. El número se configura en Configuración
+// Avisos al encargado del negocio por WhatsApp: solicitudes de cotización de portones, madera insuficiente, stock bajo,
+// solicitudes de reunión, clientes que piden un asesor y mensajes que el asistente no pudo responder. El número se configura en Configuración
 // (configuracion_negocio.whatsapp_avisos). Sin número, el aviso solo queda en el log: el panel muestra igualmente las
 // alertas de stock y las reuniones en el Dashboard.
 //
@@ -16,6 +16,7 @@ const { PLANTILLAS, ventanaAbierta, mensajeDePlantilla } = require('../whatsapp/
 const whatsappRepository = require('../whatsapp/whatsapp.repository');
 
 const SECCIONES = {
+  SOLICITUD_COTIZACION: '🧾 Nueva solicitud de cotización de portón',
   MADERA_INSUFICIENTE: '⚠️ Madera insuficiente',
   STOCK_BAJO: '⚠️ Stock bajo',
   REUNION_SOLICITADA: '📅 Nueva solicitud de reunión',

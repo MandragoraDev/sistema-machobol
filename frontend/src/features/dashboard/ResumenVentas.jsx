@@ -3,7 +3,7 @@ import { useApi } from '../../hooks/useApi.js';
 import { Indicador, Tarjeta, claseEnlace } from '../../components/ui.jsx';
 import { formatearBs } from '../../utils/formato.js';
 
-/** Ventas para Admin y Ventas: reuniones por agendar, reuniones próximas y lo cobrado en el mes. */
+/** Ventas para Admin y Ventas: portones por cotizar, reuniones por agendar y próximas, y lo cobrado en el mes. */
 export default function ResumenVentas({ className = '' }) {
   const { datos } = useApi('/ventas/resumen');
 
@@ -13,7 +13,13 @@ export default function ResumenVentas({ className = '' }) {
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : (
         <div className="@container">
-          <dl className="grid grid-cols-2 gap-3 @lg:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
+            <Indicador
+              etiqueta="Portones por cotizar"
+              valor={datos.por_cotizar}
+              detalle="Esperan el precio (24 h)"
+              tono={datos.por_cotizar > 0 ? 'alerta' : 'neutro'}
+            />
             <Indicador
               etiqueta="Reuniones por agendar"
               valor={datos.reuniones_por_agendar}
@@ -25,7 +31,6 @@ export default function ResumenVentas({ className = '' }) {
               etiqueta="Cobrado este mes"
               valor={`${formatearBs(datos.ventas_mes.total)} Bs`}
               detalle={datos.ventas_mes.pagos === 1 ? '1 pago' : `${datos.ventas_mes.pagos} pagos`}
-              className="col-span-2 @lg:col-span-1"
             />
           </dl>
         </div>

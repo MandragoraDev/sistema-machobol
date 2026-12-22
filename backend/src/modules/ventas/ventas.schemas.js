@@ -25,10 +25,20 @@ const inicioProduccion = z.object({
   motivo: z.string().trim().min(5, 'Explica por qué se inicia sin el anticipo completo (mínimo 5 caracteres)').max(500).optional(),
 });
 
-// Anular un pedido (solo Admin). `desde` es el estado que se veía en la ficha: si cambió entretanto, se rechaza.
+// El estado que se veía en la ficha (concurrencia optimista): si el pedido cambió entretanto, se rechaza.
+const desde = z.object({ estado: z.string().regex(/^[A-Z_]{3,30}$/, 'Estado inválido') }, { error: 'Falta el estado que se veía en la ficha' });
+
+// Anular un pedido (solo Admin).
 const anulacion = z.object({
   motivo: z.string({ error: 'Explica por qué se anula el pedido' }).trim().min(5, 'Explica por qué se anula el pedido (mínimo 5 caracteres)').max(500),
-  desde: z.object({ estado: z.string().regex(/^[A-Z_]{3,30}$/, 'Estado inválido') }, { error: 'Falta el estado que se veía en la ficha' }),
+  desde,
 });
 
-module.exports = { filtro, reunion, precio, solicitudReunion, inicioProduccion, anulacion };
+// Cotización de un portón pedido por WhatsApp (Admin y Ventas): el precio y una nota opcional que ve el cliente.
+const cotizacion = z.object({
+  precio: decimal(2, { min: 0.01, max: 9_999_999_999.99, mensaje: 'Ingresa el precio de la cotización en Bs' }),
+  nota: z.string().trim().max(500, 'La nota admite hasta 500 caracteres').optional(),
+  desde,
+});
+
+module.exports = { filtro, reunion, precio, solicitudReunion, inicioProduccion, anulacion, cotizacion };

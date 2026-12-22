@@ -84,7 +84,10 @@ async function calcular(client, { desde, hasta }) {
   const noDisponibles = await repo.respondidosCon(client, desde, hasta, [NO_DISPONIBLE]);
 
   const conRespuesta = respuestas.filter((r) => r.segundos !== null).map((r) => r.segundos);
-  const conProforma = cotizaciones.filter((c) => c.inicio && c.proforma);
+  // Fin de la cotización: el envío de la proforma o, en un portón que cotiza Ventas, el envío de su cotización (si el
+  // cliente no había escrito en 24 h, la proforma sale recién cuando toca «Ver proforma»: eso ya no es tiempo del sistema).
+  const finDe = (c) => c.cotizado_en ?? c.proforma;
+  const conProforma = cotizaciones.filter((c) => c.inicio && finDe(c));
   const quiebres = intentos.filter((i) => i.quiebre);
   const incompletos = historiales
     .map((p) => ({ codigo: p.codigo, motivo: revisarTrazabilidad(p) }))
@@ -96,9 +99,10 @@ async function calcular(client, { desde, hasta }) {
     generado_en: new Date(),
     respuesta: { ...estadisticas(conRespuesta), sin_respuesta: respuestas.length - conRespuesta.length, mensajes: respuestas.length },
     cotizacion: {
-      ...estadisticas(conProforma.map((c) => (c.proforma - c.inicio) / 1000)),
+      ...estadisticas(conProforma.map((c) => (finDe(c) - c.inicio) / 1000)),
       pedidos: cotizaciones.length,
       sin_proforma: cotizaciones.length - conProforma.length,
+      por_ventas: conProforma.filter((c) => c.cotizado_en).length,
     },
     quiebres: { intentos: intentos.length, quiebres: quiebres.length, porcentaje: porcentaje(quiebres.length, intentos.length), pedidos: quiebres.map((q) => q.codigo) },
     trazabilidad: {
@@ -177,16 +181,16 @@ function generarInforme(r, { base, archivoCsv }) {
     '',
     '## I1 (Tabla 4): tiempo de generación de una cotización con el sistema',
     '',
-    '**Definición.** Para cada pedido cotizado por WhatsApp, el tiempo desde el inicio de la conversación que terminó en ese pedido hasta que el sistema creó el pedido y envió la proforma en PDF.',
+    '**Definición.** Para cada pedido cotizado por WhatsApp, el tiempo desde el inicio de la conversación que terminó en ese pedido hasta que el cliente recibió su cotización: la proforma en PDF de un parque (precio fijo, al instante) o la cotización que Ventas envía de un portón (desde el 2026-12-22, el bot no da precios de portones).',
     '',
     '**Cálculo.**',
     '- El **inicio de la conversación** es el primer mensaje del cliente en esa sesión: el último inicio (primer mensaje, o el primero tras 2 horas sin escribir) anterior a la creación del pedido.',
-    '- El **fin** es el envío de la proforma: el registro del documento «Proforma <código>.pdf» que se le mandó al cliente.',
-    '- Los pedidos sin proforma registrada no entran en el cálculo, y se informan aparte.',
+    '- El **fin** es el envío de la proforma: el registro del documento «Proforma <código>.pdf» que se le mandó al cliente. En un portón que cotiza Ventas, el momento en que Ventas envió la cotización desde el panel (`pedidos.cotizado_en`).',
+    '- Los pedidos sin proforma registrada (o que todavía esperan la cotización de Ventas) no entran en el cálculo, y se informan aparte.',
     '',
     ...tablaEstadisticas(cotizacion, 'min', 60),
     '',
-    `Pedidos por WhatsApp en el período: ${cotizacion.pedidos}. Sin proforma registrada: ${cotizacion.sin_proforma}.`,
+    `Pedidos por WhatsApp en el período: ${cotizacion.pedidos}. Cotizados por Ventas: ${cotizacion.por_ventas}. Sin proforma registrada: ${cotizacion.sin_proforma}.`,
     '',
     '## I2 (Tabla 4): índice de quiebres de stock',
     '',

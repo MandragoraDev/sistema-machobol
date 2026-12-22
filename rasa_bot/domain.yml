@@ -17,6 +17,12 @@ intents:
   - consultar_parques
   - elegir_parque
   - cotizar_parque
+  # Solicitud de cotización de portón (2026-12-22): diseño del catálogo, ubicación de WhatsApp y la respuesta del
+  # cliente a la cotización que le envía Ventas («Sí, agendar» y «Ver proforma»).
+  - elegir_diseno
+  - compartir_ubicacion
+  - aceptar_cotizacion
+  - ver_cotizacion
 
 entities:
   - tipo_porton
@@ -29,6 +35,12 @@ entities:
   - parque
   # Gama de parques ("Gama Kinder"): la envían los botones de "Ver parques" para mostrar los modelos de esa gama.
   - gama
+  # Diseño de portón del catálogo: el código que envía el botón «Elegir este» ("OTRO" si quiere otro diseño).
+  - diseno
+  # Ubicación que el cliente comparte desde WhatsApp: el backend la convierte en /compartir_ubicacion{...}.
+  - latitud
+  - longitud
+  - direccion
 
 # Los slots de la cotización no influyen en la predicción de acciones: el formulario decide qué preguntar.
 # Las entidades se toman en cualquier momento (un cliente puede dar tipo y medidas en el primer mensaje),
@@ -74,6 +86,8 @@ slots:
         conditions:
           - active_loop: formulario_cotizacion
             requested_slot: medidas_confirmadas
+      # "De acuerdo" leído como aceptar_cotizacion (ver extract_medidas_confirmadas).
+      - type: custom
   # Madera elegida: el nombre tal como la ofrece el backend ("Tajibo 30″") y su id, que fija la validación.
   # Las maderas y sus precios salen de la base de datos; el bot no conoce ninguna de antemano.
   tipo_madera:
@@ -97,22 +111,18 @@ slots:
         entity: accesorio
         not_intent: consultar_productos
       - type: custom
-  fuera_ciudad:
-    type: bool
+  # Diseño elegido: su código del catálogo, u "OTRO". Solo se pregunta si hay diseños cargados para ese tipo de portón.
+  diseno:
+    type: text
     influence_conversation: false
     mappings:
-      - type: from_intent
-        intent: confirmar
-        value: true
-        conditions:
-          - active_loop: formulario_cotizacion
-            requested_slot: fuera_ciudad
-      - type: from_intent
-        intent: negar
-        value: false
-        conditions:
-          - active_loop: formulario_cotizacion
-            requested_slot: fuera_ciudad
+      - type: custom
+  # Dónde se instala: { lat, lng } de la ubicación de WhatsApp y/o { direccion } escrita por el cliente.
+  # Con ella, Ventas incluye el traslado en el precio (reemplaza la pregunta "¿fuera de la ciudad?").
+  ubicacion:
+    type: any
+    influence_conversation: false
+    mappings:
       - type: custom
   # Último parque que el cliente vio (lo fija action_mostrar_parque): "quiero cotizar este parque" se refiere a él.
   parque:
@@ -121,7 +131,8 @@ slots:
     mappings:
       - type: from_entity
         entity: parque
-  # Código del pedido recién cotizado (lo fija action_cotizar o action_cotizar_parque).
+  # Código del pedido cuya reunión se confirma: el parque recién cotizado (action_cotizar_parque) o el portón que
+  # cotizó Ventas y el cliente acepta (action_aceptar_cotizacion).
   pedido_codigo:
     type: text
     influence_conversation: false
@@ -143,28 +154,39 @@ slots:
         conditions:
           - active_loop: formulario_confirmar_pedido
             requested_slot: pedido_confirmado
+      # «Sí, agendar» de la cotización que envió Ventas, si llega mientras el bot pregunta por otra cotización.
+      - type: from_intent
+        intent: aceptar_cotizacion
+        value: true
+        conditions:
+          - active_loop: formulario_confirmar_pedido
+            requested_slot: pedido_confirmado
   # Día y horario que el cliente prefiere para la reunión con el asesor (texto libre, solo si aceptó la cotización).
   preferencia_reunion:
     type: text
     influence_conversation: false
     mappings:
+      # Los botones de una cotización o una ubicación no son el horario: los atienden las reglas.
       - type: from_text
+        not_intent: [aceptar_cotizacion, ver_cotizacion, compartir_ubicacion, elegir_diseno]
         conditions:
           - active_loop: formulario_confirmar_pedido
             requested_slot: preferencia_reunion
 
 forms:
+  # Solicitud de cotización de un portón: el bot no da el precio, lo envía Ventas con la proforma.
   formulario_cotizacion:
     required_slots:
       - tipo_porton
+      - diseno
       - ancho
       - alto
       - medidas_confirmadas
       - tipo_madera
       - accesorios
-      - fuera_ciudad
-  # Tras la cotización: "¿Agendamos una reunión con un asesor?" y, si acepta, qué día y horario le conviene.
-  # Si la cotización falló, no pregunta nada. No hay ningún cobro por el bot.
+      - ubicacion
+  # Tras la cotización de un parque, o cuando el cliente acepta la que le envió Ventas: "¿Agendamos una reunión con un
+  # asesor?" y, si acepta, qué día y horario le conviene. Si no hay pedido, no pregunta nada. El bot nunca cobra.
   formulario_confirmar_pedido:
     required_slots:
       - pedido_confirmado
@@ -176,9 +198,13 @@ actions:
   - action_ask_medidas_confirmadas
   - action_ask_tipo_madera
   - action_ask_accesorios
-  - action_ask_fuera_ciudad
+  - action_ask_diseno
+  - action_ask_ubicacion
   - action_mostrar_catalogo
-  - action_cotizar
+  - action_solicitar_cotizacion
+  - action_aceptar_cotizacion
+  - action_ver_cotizacion
+  - action_recibir_ubicacion
   - action_procesar_confirmacion_pedido
   - action_reiniciar_cotizacion
   - action_informar_negocio
@@ -252,7 +278,7 @@ responses:
     - text: "Por ahora ofrecemos como accesorios el motor y la puerta de ingreso peatonal."
 
   utter_ask_pedido_confirmado:
-    - text: "¿Le parece bien la cotización? Si desea avanzar, agendamos una reunión con un asesor para acordar el precio final y la forma de pago. La reunión no tiene costo."
+    - text: "¿Le parece bien la cotización? Si desea avanzar, agendamos una reunión con un asesor para acordar los detalles y la forma de pago. La reunión no tiene costo."
       buttons:
         - title: "Sí, agendar"
           payload: "/confirmar"
@@ -266,6 +292,9 @@ responses:
 
   utter_cotizacion_cancelada:
     - text: "Entendido, dejamos la cotización aquí. Cuando quiera retomarla, escríbame «cotizar portón»."
+
+  utter_como_enviar_ubicacion:
+    - text: "Para enviarme la ubicación: en WhatsApp toque 📎 (o +) → *Ubicación* → *Enviar mi ubicación actual*. También puede escribirme la dirección."
 
   utter_algo_mas:
     - text: "¿Le puedo ayudar en algo más?"

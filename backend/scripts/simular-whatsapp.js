@@ -6,6 +6,8 @@
  *   npm run whatsapp:simular                       chat interactivo
  *   npm run whatsapp:simular -- "hola"             envía un mensaje y muestra la respuesta
  *
+ * En el chat, "/ubicacion -17.8058 -63.2072" envía una ubicación como la de WhatsApp (📎 → Ubicación).
+ *
  * En modo simulado, las proformas "enviadas" quedan en backend/tmp/whatsapp-simulado.
  *
  * Opciones: --numero 59170000001  --nombre "Cliente de prueba"
@@ -154,7 +156,8 @@ async function main() {
     return;
   }
 
-  console.log('Escriba un mensaje, o el número de un botón para pulsarlo. "salir" para terminar.\n');
+  console.log('Escriba un mensaje, o el número de un botón para pulsarlo. "/ubicacion LAT LNG" envía una ubicación;');
+  console.log('"salir" para terminar.\n');
   const consola = readline.createInterface({ input: process.stdin, output: process.stdout });
   let botones = [];
   try {
@@ -163,9 +166,13 @@ async function main() {
       if (linea === 'salir') break;
       if (!linea) continue;
       const boton = /^\d+$/.test(linea) ? botones[Number(linea) - 1] : undefined;
-      const mensaje = boton
-        ? { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: boton.id, title: boton.title } } }
-        : { type: 'text', text: { body: linea } };
+      const ubicacion = linea.match(/^\/ubicacion\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$/i);
+      let mensaje = { type: 'text', text: { body: linea } };
+      if (boton) {
+        mensaje = { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: boton.id, title: boton.title } } };
+      } else if (ubicacion) {
+        mensaje = { type: 'location', location: { latitude: Number(ubicacion[1]), longitude: Number(ubicacion[2]) } };
+      }
       if (boton) console.log(`  (pulsó «${boton.title}»)`);
       botones = await conversar(mensaje);
     }

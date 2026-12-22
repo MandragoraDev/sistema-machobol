@@ -6,7 +6,8 @@ const logisticaService = require('../logistica/logistica.service');
 const esquemas = require('./ventas.schemas');
 const ventasService = require('./ventas.service');
 
-// Embudo de venta (PLAN §2.5): Admin y Ventas ven las cotizaciones y agendan reuniones.
+// Embudo de venta (PLAN §2.5): Admin y Ventas ven las cotizaciones, envían el precio de los portones pedidos por
+// WhatsApp y agendan reuniones.
 // Acordar el precio, iniciar la producción y anular el pedido: solo el Admin (los pagos también los registra él, en /api/pagos).
 const router = Router();
 
@@ -20,6 +21,12 @@ router.get('/pedidos', async (req, res) => {
 
 router.get('/resumen', async (req, res) => {
   res.json(await ventasService.resumen());
+});
+
+// La encargada de ventas envía al cliente la cotización de un portón (precio y nota): le llega la proforma por WhatsApp.
+router.post('/pedidos/:codigo/cotizar', async (req, res) => {
+  await ventasService.enviarCotizacion(codigo(req), validar(esquemas.cotizacion, req.body), req.usuario);
+  res.json(await logisticaService.detalle(codigo(req)));
 });
 
 router.patch('/pedidos/:codigo/reunion', async (req, res) => {

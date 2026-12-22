@@ -51,6 +51,23 @@ describe('textoParaRasa', () => {
     expect(textoParaRasa(mensaje)).toBe('/confirmar');
   });
 
+  it('convierte la ubicación que envía el cliente en el intent compartir_ubicacion, con el lugar si eligió uno', () => {
+    const pin = { type: 'location', location: { latitude: -17.78332912, longitude: -63.1821 } };
+    expect(textoParaRasa(pin)).toBe('/compartir_ubicacion{"latitud":-17.783329,"longitud":-63.1821}');
+
+    const lugar = { type: 'location', location: { latitude: -17.75, longitude: -63.17, name: 'Casa "Rosa"', address: 'Calle 1\n#23' } };
+    const texto = textoParaRasa(lugar);
+    expect(texto).toBe('/compartir_ubicacion{"latitud":-17.75,"longitud":-63.17,"direccion":"Casa \\"Rosa\\", Calle 1 #23"}');
+    // Rasa lee las entidades del JSON: las comillas del lugar no lo rompen.
+    expect(JSON.parse(texto.slice('/compartir_ubicacion'.length))).toEqual({ latitud: -17.75, longitud: -63.17, direccion: 'Casa "Rosa", Calle 1 #23' });
+  });
+
+  it('descarta una ubicación sin coordenadas válidas', () => {
+    expect(textoParaRasa({ type: 'location', location: { latitude: '-17.7', longitude: -63.1 } })).toBeNull();
+    expect(textoParaRasa({ type: 'location', location: { latitude: -95, longitude: -63.1 } })).toBeNull();
+    expect(textoParaRasa({ type: 'location' })).toBeNull();
+  });
+
   it('devuelve null para audio, imágenes y textos vacíos', () => {
     expect(textoParaRasa({ type: 'audio', audio: { id: '1' } })).toBeNull();
     expect(textoParaRasa({ type: 'text', text: { body: ' / ' } })).toBeNull();

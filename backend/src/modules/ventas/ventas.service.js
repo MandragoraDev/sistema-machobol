@@ -1,8 +1,9 @@
-// Venta de un portón (Sprint 6): cotización con precio referencial → reunión con un asesor → precio acordado y pagos →
-// inicio de la producción con el anticipo cubierto, o sin él con un motivo (PLAN §2.3: el descuento de madera es ACID).
+// Venta (Sprint 6): cotización → reunión con un asesor → precio acordado y pagos → inicio de la producción con el anticipo
+// cubierto, o sin él con un motivo (PLAN §2.3: el descuento de madera es ACID). Un portón pedido por WhatsApp empieza
+// antes, en COTIZACION_SOLICITADA: la encargada de ventas revisa la solicitud y le envía al cliente su precio (2026-12-22).
 const db = require('../../config/db');
 const AppError = require('../../utils/AppError');
-const { formatearDecimal, formatearFechaHora, formatearM2, formatearTelefono, nombreMadera } = require('../../utils/formato');
+const { enlaceMaps, formatearDecimal, formatearFecha, formatearFechaHora, formatearM2, formatearTelefono, nombreMadera } = require('../../utils/formato');
 const { aEntero } = require('../cotizador/cotizador.calculo');
 const avisos = require('../avisos/avisos.service');
 const clientesRepository = require('../clientes/clientes.repository');
@@ -12,14 +13,17 @@ const pagosRepository = require('../pagos/pagos.repository');
 const pagosService = require('../pagos/pagos.service');
 const { describirPedido } = require('../pedidos/pedidos.descripcion');
 const pedidosRepository = require('../pedidos/pedidos.repository');
+const pedidosService = require('../pedidos/pedidos.service');
 const whatsappEnvio = require('../whatsapp/whatsapp.envio');
 const ventasRepository = require('./ventas.repository');
 
 // Antes de producción. REVISION_STOCK: la producción se aprobó, pero faltaba madera.
 const PUEDE_INICIAR_PRODUCCION = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA', 'REVISION_STOCK'];
 const PUEDE_AGENDAR = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA'];
-// Se pueden anular hasta antes de la producción (R-22): los mismos estados desde los que se inicia.
-const ANULABLES = PUEDE_INICIAR_PRODUCCION;
+const { POR_COTIZAR } = pedidosService;
+// Se pueden anular hasta antes de la producción (R-22): los mismos estados desde los que se inicia, y las solicitudes
+// de cotización que todavía esperan el precio.
+const ANULABLES = [POR_COTIZAR, ...PUEDE_INICIAR_PRODUCCION];
 const CERRADOS = ['CANCELADO', 'ENTREGADO'];
 
 async function listar({ estado } = {}) {
@@ -30,9 +34,10 @@ async function listar({ estado } = {}) {
     estado_nombre: p.estado_nombre,
     cliente: { nombre: p.cliente, wa_id: p.wa_id },
     canal: p.canal,
-    porton: { producto: p.producto, tipo_porton: p.tipo_porton, ancho_m: p.ancho_m, alto_m: p.alto_m },
+    porton: { producto: p.producto, tipo_porton: p.tipo_porton, ancho_m: p.ancho_m, alto_m: p.alto_m, diseno: p.diseno },
+    // En una solicitud que espera la cotización de Ventas no hay precio todavía: total_exacto es el sugerido interno.
     total_referencial: p.total_exacto,
-    precio_acordado: p.total_final,
+    precio_acordado: p.estado === POR_COTIZAR ? null : p.total_final,
     pagado: p.pagado,
     fuera_ciudad: p.fuera_ciudad,
     reunion: { preferencia: p.preferencia_reunion, fecha: p.fecha_reunion },
@@ -40,7 +45,7 @@ async function listar({ estado } = {}) {
   }));
 }
 
-/** Datos para el Dashboard: reuniones, pedidos sin madera y ventas del mes (pagos vigentes del mes). */
+/** Datos para el Dashboard: cotizaciones por enviar, reuniones, pedidos sin madera y ventas del mes (pagos vigentes). */
 async function resumen() {
   const [contadores, ventasMes] = await Promise.all([ventasRepository.contadores(), pagosRepository.ventasDelMes()]);
   return { ...contadores, ventas_mes: ventasMes };
@@ -80,7 +85,7 @@ async function solicitarReunion(codigo, { wa_id, preferencia = null }) {
     avisos.avisarEncargado(
       'REUNION_SOLICITADA',
       `Pedido ${pedido.codigo} · ${pedido.cliente_nombre ?? 'Cliente'} (${formatearTelefono(pedido.wa_id)}) · `
-        + `${describirPedido(detalle)} · total referencial ${formatearDecimal(pedido.total_final)} Bs. `
+        + `${describirPedido(detalle)} · ${detalle.precio_cotizado ? 'precio cotizado' : 'total referencial'} ${formatearDecimal(pedido.total_final)} Bs. `
         + `Prefiere: ${preferencia || 'sin indicar'}.`,
     );
   }
@@ -102,11 +107,86 @@ async function solicitarAsesor({ wa_id, motivo = null }) {
   const [ultimo] = await pedidosRepository.resumenDelCliente(wa_id);
   if (ultimo) {
     const detalle = await pedidosRepository.obtenerPorCodigo(ultimo.codigo);
-    partes.push(`Último pedido ${ultimo.codigo} (${ultimo.estado_nombre}): ${describirPedido(detalle)}, `
-      + `${formatearDecimal(ultimo.total_final)} Bs`);
+    const precio = ultimo.estado === POR_COTIZAR
+      ? `por cotizar (sugerido ${formatearDecimal(ultimo.total_final)} Bs)`
+      : `${formatearDecimal(ultimo.total_final)} Bs`;
+    partes.push(`Último pedido ${ultimo.codigo} (${ultimo.estado_nombre}): ${describirPedido(detalle)}, ${precio}`);
   }
   const avisado = avisos.avisarEncargado('ASESOR_SOLICITADO', `${partes.join(' · ')}.`, { clave: `${wa_id}:${motivo ?? ''}` });
   return { avisado };
+}
+
+/**
+ * Aviso a la encargada de ventas: llegó una solicitud de cotización de un portón por WhatsApp. Lleva lo que pidió el
+ * cliente, dónde se instala (con el enlace de Google Maps si envió su ubicación) y el precio sugerido interno.
+ */
+async function avisarSolicitudCotizacion(codigo) {
+  const detalle = await pedidosRepository.obtenerPorCodigo(codigo);
+  const partes = [
+    `Pedido ${detalle.codigo} · ${detalle.cliente_nombre ?? 'Cliente'} (${formatearTelefono(detalle.wa_id)})`,
+    `${describirPedido(detalle)} (medidas referenciales)`,
+  ];
+  if (detalle.direccion_instalacion) partes.push(`Dirección: ${detalle.direccion_instalacion}`);
+  if (detalle.ubicacion_lat !== null) partes.push(`Ubicación: ${enlaceMaps(detalle.ubicacion_lat, detalle.ubicacion_lng)}`);
+  partes.push(`Precio sugerido (interno): ${formatearDecimal(detalle.total_exacto)} Bs`);
+  avisos.avisarEncargado('SOLICITUD_COTIZACION',
+    `${partes.join(' · ')}. Envíale la cotización desde Ventas, en el panel, antes de 24 horas.`);
+}
+
+// Botones de la cotización: aceptar (el asistente pregunta el día y horario de la reunión), hablar con un asesor o
+// dejarla para después.
+const botonesCotizacion = (codigo) => [
+  { title: 'Sí, agendar', payload: `/aceptar_cotizacion${JSON.stringify({ codigo_pedido: codigo })}` },
+  { title: 'Tengo dudas', payload: '/hablar_con_asesor' },
+  { title: 'Ahora no', payload: '/negar' },
+];
+// Fuera de la ventana de 24 h: «Ver proforma» (el asistente la envía con los botones de arriba) y «Tengo dudas».
+const payloadsPlantillaCotizacion = (codigo) => [`/ver_cotizacion${JSON.stringify({ codigo_pedido: codigo })}`, '/hablar_con_asesor'];
+
+/**
+ * Ventas (la encargada o el Admin) envía la cotización de un portón pedido por WhatsApp: el precio y, si quiere, una
+ * nota para el cliente que también sale en la proforma. El pedido pasa a COTIZADO, con ese precio como precio acordado
+ * hasta la reunión, y el cliente recibe la proforma con la pregunta de la reunión. Desde ahí sigue igual que siempre.
+ * `desde` es el estado que se veía en la ficha: si otra persona ya la envió, se rechaza en vez de enviarla dos veces.
+ */
+async function enviarCotizacion(codigo, { precio, nota, desde }, usuario) {
+  const notaCliente = nota?.trim() || null;
+  const bloqueado = await db.withTransaction(async (client) => {
+    const pedido = await bloquearPedido(client, codigo);
+    if (desde.estado !== pedido.estado) {
+      throw new AppError(409, `El pedido ${codigo} cambió mientras lo veías (ahora está «${pedido.estado_nombre}»). `
+        + 'Actualiza la ficha antes de enviar la cotización.');
+    }
+    if (pedido.estado !== POR_COTIZAR) {
+      throw new AppError(409, `El pedido ${codigo} está «${pedido.estado_nombre}»: no espera una cotización.`);
+    }
+    await pedidosRepository.anotarCambio(client, {
+      usuarioId: usuario.id,
+      motivo: `Cotización enviada al cliente: ${formatearDecimal(precio.toFixed(2))} Bs${notaCliente ? `. Nota: ${notaCliente}` : ''}`,
+    });
+    await pedidosRepository.registrarCotizacion(client, pedido.id, { precio, nota: notaCliente, usuarioId: usuario.id });
+    return pedido;
+  });
+
+  const [pedido, detalle] = await Promise.all([pedidosService.obtener(codigo), pedidosRepository.obtenerPorCodigo(codigo)]);
+  const descripcion = describirPedido(detalle);
+  const precioTexto = `${formatearDecimal(pedido.total_final)} Bs`;
+  const validez = `Válida hasta el ${formatearFecha(pedido.valido_hasta)}`;
+  whatsappEnvio.enviarCotizacion(bloqueado.wa_id, bloqueado.cliente_id, {
+    codigo,
+    texto: [
+      `¡Su cotización está lista! Pedido *${codigo}*:`,
+      `• ${descripcion}`,
+      `*Precio: ${precioTexto}*`,
+      ...(notaCliente ? [notaCliente] : []),
+      `${validez}. Las medidas finales se confirman con el asesor. ¿Agendamos una reunión para acordar los detalles y la `
+        + 'forma de pago? La reunión no tiene costo.',
+    ].join('\n'),
+    botones: botonesCotizacion(codigo),
+    resumen: `${descripcion}. Precio: ${precioTexto}.${notaCliente ? ` ${notaCliente.replace(/[.\s]+$/, '')}.` : ''} ${validez}.`,
+    payloadsPlantilla: payloadsPlantillaCotizacion(codigo),
+    proforma: () => pedidosService.proformaPdf(pedido),
+  });
 }
 
 /** El asesor fija (o cambia) la fecha y hora de la reunión. El cliente recibe la confirmación por WhatsApp. */
@@ -135,6 +215,9 @@ async function acordarPrecio(codigo, { total_final, motivo }, usuario) {
     const pedido = await bloquearPedido(client, codigo);
     if (CERRADOS.includes(pedido.estado)) {
       throw new AppError(409, `El pedido ${codigo} está «${pedido.estado_nombre}»: su precio ya no se cambia.`);
+    }
+    if (pedido.estado === POR_COTIZAR) {
+      throw new AppError(409, `El pedido ${codigo} todavía no tiene precio: primero envía la cotización al cliente.`);
     }
     const nuevo = aEntero(total_final, 2);
     if (nuevo === aEntero(pedido.total_final, 2)) {
@@ -270,4 +353,15 @@ async function anular(codigo, { motivo, desde }, usuario) {
   });
 }
 
-module.exports = { listar, resumen, solicitarReunion, solicitarAsesor, agendarReunion, acordarPrecio, iniciarProduccion, anular };
+module.exports = {
+  listar,
+  resumen,
+  avisarSolicitudCotizacion,
+  enviarCotizacion,
+  solicitarReunion,
+  solicitarAsesor,
+  agendarReunion,
+  acordarPrecio,
+  iniciarProduccion,
+  anular,
+};

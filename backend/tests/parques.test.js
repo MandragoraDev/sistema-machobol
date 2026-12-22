@@ -51,7 +51,7 @@ describeConBD('Catálogo de parques infantiles (Sprint 7)', () => {
       const id = await idParque('KINDER_GRANDE');
       const res = await conToken(admin, 'put', `/api/catalogo/parques/${id}`).send({ precio_fijo: 46500.5, descripcion: '  Dos torres y puente  ' });
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ precio_fijo: '46500.50', descripcion: 'Dos torres y puente', fotos: ['/parques/kinder-grande-1.jpg'] });
+      expect(res.body).toMatchObject({ precio_fijo: '46500.50', descripcion: 'Dos torres y puente', fotos: [1, 2, 3].map((n) => `/parques/kinder-grande-${n}.jpg`) });
 
       expect((await conToken(admin, 'put', `/api/catalogo/parques/${id}`).send({ descripcion: '' })).body.descripcion).toBeNull();
       expect((await conToken(ventas, 'put', `/api/catalogo/parques/${id}`).send({ precio_fijo: 1 })).status).toBe(403);
@@ -133,7 +133,7 @@ describeConBD('Catálogo de parques infantiles (Sprint 7)', () => {
 
       const bandeja = await conToken(ventas, 'get', '/api/ventas/pedidos');
       expect(bandeja.body.find((p) => p.codigo === codigo).porton).toEqual({
-        producto: 'Parque Kinder Especial', tipo_porton: null, ancho_m: null, alto_m: null,
+        producto: 'Parque Kinder Especial', tipo_porton: null, ancho_m: null, alto_m: null, diseno: null,
       });
 
       const { rows: [antes] } = await db.query('SELECT sum(stock_actual_m2)::text AS stock FROM inventario_madera');

@@ -59,6 +59,33 @@ rules:
       - action: action_registrar_no_entendido
       - action: utter_no_entendi
 
+  # --- Cotización de un portón que envió Ventas ---------------------------------------------
+  # «Sí, agendar» (o "acepto la cotización"): se pregunta el día y horario de la reunión.
+  - rule: Aceptar la cotización de Ventas
+    steps:
+      - intent: aceptar_cotizacion
+      - action: action_aceptar_cotizacion
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
+  # «Ver proforma» de la plantilla (cotización enviada después de 24 h sin mensajes del cliente).
+  - rule: Ver la proforma
+    steps:
+      - intent: ver_cotizacion
+      - action: action_ver_cotizacion
+
+  - rule: Ubicación fuera de una solicitud de portón
+    steps:
+      - intent: compartir_ubicacion
+      - action: action_recibir_ubicacion
+
+  # Un diseño elegido en tarjetas de una conversación anterior empieza otra solicitud.
+  - rule: Diseño suelto inicia la cotización
+    steps:
+      - intent: elegir_diseno
+      - action: formulario_cotizacion
+      - active_loop: formulario_cotizacion
+
   - rule: Sí fuera de contexto
     steps:
       - intent: confirmar
@@ -100,7 +127,8 @@ rules:
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
-  - rule: Cotizar al completar el formulario
+  # El bot no da el precio del portón: deja la solicitud para Ventas, que le envía la proforma por este chat.
+  - rule: Solicitar la cotización al completar el formulario
     condition:
       - active_loop: formulario_cotizacion
     steps:
@@ -108,9 +136,8 @@ rules:
       - active_loop: null
       - slot_was_set:
           - requested_slot: null
-      - action: action_cotizar
-      - action: formulario_confirmar_pedido
-      - active_loop: formulario_confirmar_pedido
+      - action: action_solicitar_cotizacion
+      - action: utter_algo_mas
 
   - rule: Responder a la confirmación del pedido (reunión solicitada o cotización guardada)
     condition:
@@ -180,6 +207,48 @@ rules:
       - action: utter_no_entendi_formulario
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
+
+  - rule: Diseño no reconocido durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: elegir_diseno
+      - action: utter_no_entendi_formulario
+      - action: formulario_cotizacion
+      - active_loop: formulario_cotizacion
+
+  # "Le mando mi ubicación" sin la ubicación: se le explica cómo enviarla ("mándeme su ubicación": la del negocio).
+  # La ubicación misma la toma el formulario.
+  - rule: Cómo enviar la ubicación durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: compartir_ubicacion
+      - action: action_recibir_ubicacion
+      - action: formulario_cotizacion
+      - active_loop: formulario_cotizacion
+
+  - rule: Ver la proforma durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: ver_cotizacion
+      - action: action_ver_cotizacion
+      - action: formulario_cotizacion
+      - active_loop: formulario_cotizacion
+
+  # Acepta una cotización anterior que le envió Ventas: se agenda esa reunión y la solicitud a medias se descarta.
+  - rule: Aceptar la cotización de Ventas durante la cotización
+    condition:
+      - active_loop: formulario_cotizacion
+    steps:
+      - intent: aceptar_cotizacion
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: action_reiniciar_cotizacion
+      - action: action_aceptar_cotizacion
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
 
   - rule: Nueva cotización sin datos durante la cotización
     condition:
@@ -402,6 +471,45 @@ rules:
       - action: action_informar_negocio
       - action: formulario_confirmar_pedido
       - active_loop: formulario_confirmar_pedido
+
+  # «Sí, agendar» en otra cotización mientras se pregunta el horario: se agenda la del botón.
+  - rule: Aceptar la cotización de Ventas durante la confirmación
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: aceptar_cotizacion
+      - action: action_aceptar_cotizacion
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
+  - rule: Ver la proforma durante la confirmación
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: ver_cotizacion
+      - action: action_ver_cotizacion
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
+  - rule: Ubicación durante la confirmación
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: compartir_ubicacion
+      - action: action_recibir_ubicacion
+      - action: formulario_confirmar_pedido
+      - active_loop: formulario_confirmar_pedido
+
+  - rule: Elegir un diseño de portón en lugar de confirmar
+    condition:
+      - active_loop: formulario_confirmar_pedido
+    steps:
+      - intent: elegir_diseno
+      - action: action_deactivate_loop
+      - active_loop: null
+      - action: action_reiniciar_cotizacion
+      - action: formulario_cotizacion
+      - active_loop: formulario_cotizacion
 
   - rule: Nueva cotización en lugar de confirmar
     condition:

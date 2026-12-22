@@ -36,4 +36,9 @@ function nombreMadera({ especie, espesor_pulg }, { pulgadas = '″' } = {}) {
   return `${especie.charAt(0).toUpperCase()}${especie.slice(1)} ${espesor}${pulgadas}`;
 }
 
-module.exports = { formatearDecimal, formatearM2, formatearFecha, formatearFechaHora, formatearTelefono, nombreMadera };
+/** Enlace de Google Maps a un punto (la ubicación que el cliente envió por WhatsApp): se abre en el celular o en la PC. */
+function enlaceMaps(lat, lng) {
+  return `https://www.google.com/maps/search/?api=1&query=${Number(lat)},${Number(lng)}`;
+}
+
+module.exports = { formatearDecimal, formatearM2, formatearFecha, formatearFechaHora, formatearTelefono, nombreMadera, enlaceMaps };

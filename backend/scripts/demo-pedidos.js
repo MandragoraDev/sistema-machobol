@@ -1,7 +1,8 @@
 /**
  * Crea pedidos de demostración en distintas etapas, para probar el panel (Ventas, Logística) y las pruebas UAT.
- * Usa los mismos servicios que el sistema real: cotiza, solicita y agenda reuniones, registra el anticipo,
- * inicia la producción (descuenta la madera) y mueve cada pedido por sus fases, así el historial queda completo.
+ * Usa los mismos servicios que el sistema real: deja una solicitud de cotización de portón para Ventas, cotiza, solicita
+ * y agenda reuniones, registra el anticipo, inicia la producción (descuenta la madera) y mueve cada pedido por sus fases,
+ * así el historial queda completo.
  *
  *   npm run demo:pedidos
  *
@@ -18,8 +19,18 @@ const ventasService = require('../src/modules/ventas/ventas.service');
 const logisticaService = require('../src/modules/logistica/logistica.service');
 const { esperarPendientes } = require('../src/utils/segundoPlano');
 
-// Etapa final de cada pedido: `venta` (antes de producción) o `hasta` ({ estado, fase }) tras pagar el anticipo.
+// Etapa final de cada pedido: `solicitud` (un portón pedido por WhatsApp que espera el precio de Ventas, con el lugar de
+// la instalación), `venta` (antes de producción) o `hasta` ({ estado, fase }) tras pagar el anticipo.
 const PEDIDOS = [
+  {
+    wa: '59179990008',
+    cliente: 'Cliente demo · Pedro Áñez',
+    tipo: 'CORREDIZO',
+    ancho: 5,
+    alto: 2.4,
+    accesorios: ['MOTOR_CORREDIZO', 'PUERTA_INGRESO'],
+    solicitud: { direccion: 'Urb. Las Palmas, calle 3 #45, cerca del 4to anillo', ubicacion: { lat: -17.8058, lng: -63.2072 } },
+  },
   { wa: '59179990006', cliente: 'Cliente demo · María López', tipo: 'CORREDIZO', ancho: 4.5, alto: 2.2, accesorios: ['MOTOR_CORREDIZO'], venta: 'REUNION_SOLICITADA', preferencia: 'El sábado por la mañana' },
   { wa: '59179990007', cliente: 'Cliente demo · Rosa Gutiérrez', tipo: 'BATIENTE', ancho: 3.2, alto: 2, accesorios: [], venta: 'REUNION_AGENDADA', reunionEnDias: 2 },
   { wa: '59179990001', cliente: 'Cliente demo · Ana Vargas', tipo: 'CORREDIZO', ancho: 4, alto: 2.2, accesorios: ['MOTOR_CORREDIZO'], hasta: { estado: 'EN_PRODUCCION', fase: 1 } },
@@ -56,12 +67,20 @@ async function main() {
   const usuario = await admin();
   for (const p of PEDIDOS) {
     const maderas = await cotizadorService.maderasDisponibles({ tipo_porton: p.tipo, ancho_m: p.ancho, alto_m: p.alto });
-    const madera = maderas.find((m) => m.stock_suficiente) ?? (p.venta ? maderas[0] : null);
+    const madera = maderas.find((m) => m.stock_suficiente) ?? (p.venta || p.solicitud ? maderas[0] : null);
     if (!madera) {
       console.log(`✗ ${p.cliente}: ninguna madera con precio para portón ${p.tipo.toLowerCase()} tiene stock suficiente. Se omite.`);
       continue;
     }
     const cliente = await clienteDemo(p.wa, p.cliente);
+    if (p.solicitud) {
+      const solicitud = await pedidosService.crearSolicitudPorton(
+        { tipo_porton: p.tipo, madera_id: madera.id, ancho_m: p.ancho, alto_m: p.alto, accesorios: p.accesorios, ...p.solicitud },
+        { clienteId: cliente.id, canal: 'WHATSAPP' },
+      );
+      console.log(`✓ ${solicitud.codigo} · ${p.cliente} · ${madera.nombre} · sugerido ${solicitud.total_exacto} Bs → por cotizar (Ventas)`);
+      continue;
+    }
     const pedido = await pedidosService.crearPedido(
       { tipo_porton: p.tipo, madera_id: madera.id, ancho_m: p.ancho, alto_m: p.alto, accesorios: p.accesorios, fuera_ciudad: false },
       { clienteId: cliente.id, canal: 'PANEL', usuarioId: usuario.id, observaciones: 'Pedido de demostración' },

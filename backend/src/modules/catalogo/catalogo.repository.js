@@ -89,6 +89,23 @@ async function preciosDeMadera(maderaId) {
   return Object.fromEntries(rows.map((r) => [r.tipo_porton, r.precio_m2]));
 }
 
+const COLUMNAS_DISENO = 'id, codigo, tipo_porton, nombre, descripcion, fotos';
+
+/** Diseños de portón que el bot muestra con foto antes de pedir las medidas (por tipo, en el orden en que se cargaron). */
+async function listarDisenosActivos() {
+  const { rows } = await query(`SELECT ${COLUMNAS_DISENO} FROM disenos_porton WHERE activo ORDER BY tipo_porton, id`);
+  return rows;
+}
+
+/** Un diseño activo por su código, solo si es del tipo de portón pedido. */
+async function disenoActivo(codigo, tipoPorton) {
+  const { rows } = await query(
+    `SELECT ${COLUMNAS_DISENO} FROM disenos_porton WHERE codigo = $1 AND tipo_porton = $2 AND activo`,
+    [codigo, tipoPorton],
+  );
+  return rows[0] || null;
+}
+
 module.exports = {
   listarCategorias,
   listarProductosActivos,
@@ -98,4 +115,6 @@ module.exports = {
   listarAccesoriosActivos,
   guardarPrecio,
   preciosDeMadera,
+  listarDisenosActivos,
+  disenoActivo,
 };

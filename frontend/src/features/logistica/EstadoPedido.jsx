@@ -1,6 +1,8 @@
 import { Insignia } from '../../components/ui.jsx';
 
 const TONOS = {
+  // Espera el precio de Ventas: el cliente quiere respuesta en menos de 24 h.
+  COTIZACION_SOLICITADA: 'alerta',
   REUNION_SOLICITADA: 'alerta',
   REUNION_AGENDADA: 'primario',
   REVISION_STOCK: 'peligro',

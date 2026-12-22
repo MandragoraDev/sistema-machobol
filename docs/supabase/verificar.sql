@@ -10,9 +10,9 @@
 
 WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
   VALUES
-    (1, 'Tablas en el esquema public', 18,
+    (1, 'Tablas en el esquema public', 19,
         (SELECT count(*) FROM pg_tables WHERE schemaname = 'public')),
-    (2, 'Tablas protegidas con RLS', 18,
+    (2, 'Tablas protegidas con RLS', 19,
         (SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND rowsecurity)),
     (3, 'Permisos de la API pública (anon / authenticated)', 0,
         (SELECT count(*)
@@ -21,7 +21,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          CROSS JOIN LATERAL aclexplode(c.relacl) a
          WHERE n.nspname = 'public' AND c.relkind = 'r'
            AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated')))),
-    (4, 'Migraciones registradas', 11,
+    (4, 'Migraciones registradas', 13,
         (SELECT count(*) FROM public.pgmigrations)),
     (5, 'Tipos enumerados', 8,
         (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -29,7 +29,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
     (6, 'Funciones de los triggers', 4,
         (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'public' AND p.proname LIKE 'fn\_%')),
-    (7, 'Triggers', 14,
+    (7, 'Triggers', 15,
         (SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
          JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND NOT t.tgisinternal)),
@@ -38,10 +38,11 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
     (10, 'Maderas',                     1, (SELECT count(*) FROM public.inventario_madera)),
     (11, 'Precios por madera',          2, (SELECT count(*) FROM public.precios_porton)),
     (12, 'Accesorios',                  3, (SELECT count(*) FROM public.accesorios)),
-    (13, 'Estados del pedido',          8, (SELECT count(*) FROM public.estados_pedido)),
+    (13, 'Estados del pedido',          9, (SELECT count(*) FROM public.estados_pedido)),
     (14, 'Fases de producción',        11, (SELECT count(*) FROM public.fases_produccion)),
     (15, 'Datos del negocio',           1, (SELECT count(*) FROM public.configuracion_negocio)),
-    (16, 'Usuarios (0 hasta crear el Admin con db:seed)', 0, (SELECT count(*) FROM public.usuarios))
+    (16, 'Usuarios (0 hasta crear el Admin con db:seed)', 0, (SELECT count(*) FROM public.usuarios)),
+    (17, 'Diseños de portón (0 hasta cargar las fotos de los portones)', 0, (SELECT count(*) FROM public.disenos_porton))
 )
 SELECT comprobacion AS "Comprobación",
        esperado     AS "Esperado",

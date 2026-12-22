@@ -9,6 +9,7 @@ import { describirProducto } from '../logistica/producto.js';
 
 const FILTROS = [
   { valor: '', texto: 'Todas las etapas de venta' },
+  { valor: 'COTIZACION_SOLICITADA', texto: 'Por cotizar' },
   { valor: 'REUNION_SOLICITADA', texto: 'Reunión por agendar' },
   { valor: 'REUNION_AGENDADA', texto: 'Reunión agendada' },
   { valor: 'COTIZADO', texto: 'Solo cotizados' },
@@ -48,12 +49,17 @@ function TarjetaPedido({ pedido, activo, onElegir }) {
         </p>
         <p className="text-sm text-stone-600">
           {describirProducto(pedido.porton)}
+          {pedido.porton.diseno && ` · ${pedido.porton.diseno}`}
           {pedido.fuera_ciudad && ' · fuera de la ciudad'}
         </p>
         <div className="mt-2 flex items-end justify-between gap-3">
-          <p className="min-w-0 text-xs"><Reunion reunion={pedido.reunion} /></p>
+          <p className="min-w-0 text-xs">
+            {pedido.estado === 'COTIZACION_SOLICITADA'
+              ? <span className="text-amber-800">Pedido {formatearFechaHora(pedido.creado_en)}: enviar el precio</span>
+              : <Reunion reunion={pedido.reunion} />}
+          </p>
           <p className="whitespace-nowrap text-right text-sm font-medium tabular-nums text-stone-800">
-            {formatearBs(pedido.precio_acordado)} Bs
+            {pedido.precio_acordado === null ? <span className="text-amber-800">Por cotizar</span> : `${formatearBs(pedido.precio_acordado)} Bs`}
             {Number(pedido.pagado) > 0 && (
               <span className="block text-xs font-normal text-accent">Pagado {formatearBs(pedido.pagado)}</span>
             )}
@@ -69,7 +75,8 @@ function SinSeleccion() {
     <div className="hidden rounded-lg border border-dashed border-stone-300 bg-white/60 p-10 text-center lg:block">
       <p className="font-medium text-primary">Elige un pedido de la lista</p>
       <p className="mt-1 text-sm text-stone-600">
-        En su ficha se agenda la reunión, se registra el precio acordado y los pagos, y se inicia la producción.
+        En su ficha se envía la cotización de un portón, se agenda la reunión, se registra el precio acordado y los pagos,
+        y se inicia la producción.
       </p>
     </div>
   );
@@ -77,7 +84,7 @@ function SinSeleccion() {
 
 /**
  * Ventas: cotizaciones y reuniones con los clientes, antes de la producción. Como una bandeja de entrada: a la
- * izquierda los pedidos (primero las reuniones por agendar) y a la derecha la ficha del elegido.
+ * izquierda los pedidos (primero los portones por cotizar y después las reuniones por agendar) y a la derecha la ficha.
  */
 export default function VentasPage() {
   // Desde el Dashboard se llega con ?pedido=MCH-…: la ficha de ese pedido ya abierta.
@@ -99,7 +106,7 @@ export default function VentasPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Ventas"
-        descripcion="Cotizaciones y reuniones con los clientes. El bot nunca cobra: el precio final, el anticipo y los pagos se acuerdan en la reunión."
+        descripcion="Cotizaciones y reuniones con los clientes. Los portones pedidos por WhatsApp llegan aquí para que les envíes el precio; el bot nunca cobra: el anticipo y los pagos se acuerdan en la reunión."
         acciones={
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className={claseControl} aria-label="Filtrar por etapa">
             {FILTROS.map((f) => <option key={f.valor} value={f.valor}>{f.texto}</option>)}
@@ -124,7 +131,7 @@ export default function VentasPage() {
             <>
               <p className="px-1 text-xs text-stone-500">
                 {pedidos.length === 1 ? '1 pedido' : `${pedidos.length} pedidos`}
-                {!filtro && ' · primero las reuniones por agendar'}
+                {!filtro && ' · primero los portones por cotizar y las reuniones por agendar'}
               </p>
               <ul className="space-y-2">
                 {pedidos.map((p) => (

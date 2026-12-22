@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 9 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos y parques por gama: secciones 12 a 20).
+**Fecha de corte:** 22 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama y cotización de portones por Ventas: secciones 12 a 21).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -158,7 +158,7 @@ un número propio del negocio, un método de pago y la verificación del negocio
 - Historial: en desarrollo se usó PostgreSQL local; del 18 al 26/11 funcionó en Supabase São Paulo.
 
 **Estructura:**
-- 17 tablas del sistema, creadas con **11 migraciones versionadas**. Supabase muestra 18 porque cuenta también
+- 17 tablas del sistema, creadas con **12 migraciones versionadas**. Supabase muestra 18 porque cuenta también
   `pgmigrations`, la tabla de control donde la herramienta de migraciones anota cuáles ya se aplicaron (no es parte del
   modelo de datos ni del diccionario).
 - Tablas nuevas:
@@ -785,7 +785,11 @@ NLU y medición de la calidad del asistente.
   - Por gama, cada paso envía como máximo 4 tarjetas.
 - La aclaración del precio referencial («el precio final, la instalación y el traslado se acuerdan con un asesor») va
   solo en la última tarjeta, para no repetirla en todas.
-- Un modelo sin fotos (hoy, el Municipal Mediano) se muestra como tarjeta de texto con los mismos botones.
+- Un modelo sin fotos se muestra como tarjeta de texto con los mismos botones.
+- **Fotos (22 de diciembre):** se agregaron las del Municipal Mediano, que no tenía, y las del Kinder Grande, que tenía
+  una sola; ahora los 8 modelos tienen foto. Son provisorias, autorizadas por el dueño para el proyecto. Las
+  definitivas, de mejor calidad, se tomarán antes de la puesta en marcha. Entraron con la migración 12, que solo
+  actualiza las fotos de esos dos parques.
 
 **Cifras nuevas:**
 - **Endpoints y migraciones:** sin cambios.
@@ -795,3 +799,89 @@ NLU y medición de la calidad del asistente.
 - **Modelo:** reentrenado (entidad nueva `gama`). El NLU no cambió: F1 de intenciones 0,918.
 - Probado de punta a punta con el simulador: gama por botón y escrita, «Más fotos», «Otras gamas» y la cotización
   desde una tarjeta.
+
+---
+
+## 21. Cotización de portones por la encargada de ventas
+
+**Afecta a:** proceso de venta (sección 1), requisitos funcionales, casos de uso y diagramas de actividades y de
+estados, modelo de datos, diseño del asistente, avisos (sección 3), indicador I1 (sección 17) y casos UAT.
+
+**Qué pidió el dueño** (22 de diciembre):
+- Que el asistente **ya no ponga precios automáticos a los portones**: el precio lo fija la encargada de ventas.
+- Que el cliente **no sepa si hay poco stock** de madera: es información solo para el personal.
+- Que en los accesorios se puedan elegir **los dos a la vez** (motor y puerta de ingreso).
+- Los parques no cambian: siguen con su precio fijo de catálogo.
+
+**Nuevo flujo de un portón:**
+1. **Catálogo de diseños:** el asistente envía una tarjeta con foto por cada diseño del tipo de portón elegido, y la
+   opción «Otro diseño». Si todavía no hay diseños cargados para ese tipo, salta este paso.
+2. **Medidas referenciales:** el cliente da el ancho y el alto y el asistente las confirma, como antes. Las medidas
+   finales se confirman con el asesor.
+3. **Madera:** solo los nombres de las maderas, sin precio ni stock.
+4. **Accesorios:** Motor, Puerta de ingreso, Motor y puerta o Ninguno, sin precios.
+5. **Ubicación:** el cliente envía su ubicación desde WhatsApp (📎 → Ubicación) o escribe la dirección (barrio, calle,
+   número y alguna referencia). Reemplaza la pregunta «¿la instalación es fuera de la ciudad?»: con la ubicación, la
+   encargada incluye el traslado en el precio.
+6. **Solicitud:** el asistente resume lo pedido y avisa que la encargada de ventas le enviará la proforma con el precio
+   por el mismo chat **en menos de 24 horas**. El pedido queda en el estado nuevo **Cotización solicitada**.
+7. **Ventas cotiza:** en el panel, la solicitud aparece primera en la bandeja (filtro «Por cotizar»), con su tiempo de
+   espera. La ficha muestra un **precio sugerido interno** (la fórmula por m² de siempre, con su desglose), el diseño,
+   la dirección y un enlace a Google Maps. La encargada escribe su precio y una nota opcional y pulsa **Enviar
+   cotización**.
+8. **El cliente recibe** el precio, la proforma en PDF con ese precio y los botones «Sí, agendar», «Tengo dudas» y
+   «Ahora no». Si pasaron más de 24 horas desde su último mensaje, WhatsApp solo permite plantillas aprobadas: va la
+   plantilla `machobol_cotizacion_lista`, con el botón «Ver proforma».
+9. Desde ahí, **todo sigue igual:** reunión con el asesor → anticipo del 50 % → producción.
+
+**Reglas que hace cumplir el sistema:**
+- Mientras la solicitud espera el precio, no hay proforma, ni pagos, ni precio acordado (la API responde 409).
+- El precio cotizado debe ser mayor que 0 y queda en el historial inmutable, con quién lo envió y cuándo.
+- La validez de la cotización (15 días) se cuenta desde que Ventas la envió.
+- Concurrencia optimista, como en el resto de la ficha: si otra persona la cotizó mientras se veía, se rechaza.
+- El Admin puede anular una solicitud con motivo, igual que una cotización.
+- El cliente que pregunta por su pedido ve «solicitud de cotización en revisión», sin precio.
+
+**Modelo de datos (migración 13, `1793620812000_cotizacion-de-portones-por-ventas`):**
+- Estado nuevo `COTIZACION_SOLICITADA`, antes de `COTIZADO` (9 estados).
+- Tabla nueva `disenos_porton`: código, tipo de portón, nombre, descripción, fotos y si está activo. Tiene RLS, como las
+  demás (19 tablas), y empieza vacía hasta que lleguen las fotos de los portones.
+- En `pedidos`: diseño elegido, dirección de la instalación, latitud y longitud, precio cotizado, nota, quién cotizó y
+  cuándo. `total_exacto` queda como el precio sugerido interno; `total_final` nace igual al precio cotizado.
+
+**Avisos (sección 3):** el encargado recibe «🧾 Nueva solicitud de cotización de portón», con el cliente, lo pedido, la
+dirección, el enlace a Google Maps y el precio sugerido (interno). El aviso de reunión indica el precio cotizado.
+
+**Asistente:**
+- Intenciones nuevas: `elegir_diseno`, `compartir_ubicacion`, `aceptar_cotizacion` y `ver_cotizacion`.
+- Entidades nuevas: `diseno`, `latitud`, `longitud` y `direccion`.
+- El servidor convierte la ubicación que envía WhatsApp en un mensaje con sus coordenadas para el asistente.
+- La dirección escrita se toma solo cuando el asistente la pidió, y sus números («calle 21») no cambian las medidas.
+
+**Indicador I1 (sección 17):** en un portón cotizado por Ventas, el tiempo de generación de la cotización termina
+cuando Ventas la envía; en un parque, al enviar la proforma, como antes. El informe cuenta cuántos pedidos cotizó
+Ventas. Conviene explicarlo en la metodología: el tiempo incluye la revisión humana, que es parte del proceso del
+negocio.
+
+**Pendiente del negocio:**
+- Las fotos de los diseños de portón y las 2 o 3 maderas reales (se cargan cuando el dueño las envíe).
+- Probar el flujo con la encargada de ventas.
+
+**Cifras nuevas:**
+- **Migraciones:** 13.
+- **Endpoints:** `POST /api/internal/solicitudes-porton` reemplaza a `POST /api/internal/cotizaciones`, y es nuevo
+  `POST /api/ventas/pedidos/:codigo/cotizar` (Admin y Ventas).
+- **Plantilla nueva de WhatsApp:** `machobol_cotizacion_lista`, con botones de respuesta rápida.
+- **Pruebas del backend:** 237 en 22 suites; la suite nueva `cotizacion-porton.test.js` cubre la bandeja, la ficha,
+  los bloqueos 409, la validación, el envío dentro y fuera de las 24 horas, el flujo posterior y la anulación.
+- **Pruebas del asistente:** 99; 32 de la solicitud de portón (diseños, ubicación, dirección escrita, sin precios ni
+  stock, solicitud, «Sí, agendar» y «Ver proforma»).
+- **NLU:** 20 intenciones y 547 ejemplos. Validación cruzada de 5 particiones: F1 de intenciones **0,888** (mínimo
+  0,85; antes, 0,918 con 16 intenciones) y de entidades 0,898.
+  - La intención más baja es `ver_cotizacion` (0,714): a veces se confunde con `aceptar_cotizacion`. Si «acepto la
+    proforma» se lee como «ver la proforma», el cliente recibe la proforma con el botón «Sí, agendar», así que no se
+    pierde.
+  - Un primer intento dio 0,897, pero «de acuerdo» y «confirmo» se leían como aceptar una cotización, y en medio de
+    una solicitud eso la cerraba. Se corrigieron los ejemplos (los de aceptar siempre nombran la cotización, la
+    proforma, el precio o la reunión) y, si igual pasa al confirmar las medidas, cuenta como confirmación.
+- **Guía UAT:** 41 casos (UAT-07 a 09 actualizados; UAT-38 a 41 nuevos).

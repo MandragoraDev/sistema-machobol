@@ -1,4 +1,5 @@
-"""Acciones del asistente: catálogo, consultas generales, cotización, solicitud de reunión y estado de los pedidos."""
+"""Acciones del asistente: catálogo, consultas generales, solicitud de cotización de portones (el precio lo envía Ventas),
+cotización de parques, solicitud de reunión y estado de los pedidos."""
 import json
 import logging
 import re
@@ -10,10 +11,10 @@ from rasa_sdk.events import EventType, SlotSet
 from rasa_sdk.executor import CollectingDispatcher
 from rasa_sdk.types import DomainDict
 
-from . import backend, no_entendidos, parques
-from .formato import formatear_bs, formatear_fecha, formatear_m2, formatear_metros
+from . import backend, no_entendidos, parques, portones
+from .formato import formatear_bs, formatear_fecha, formatear_metros
 from .maderas import buscar_madera
-from .negocio import consulta_previa, describir_pedidos, mensaje_asesor, responder
+from .negocio import consulta_previa, describir_pedido, describir_pedidos, mensaje_asesor, responder
 from .medidas import (
     MEDIDA_MAXIMA,
     MEDIDA_MINIMA,
@@ -25,8 +26,20 @@ from .medidas import (
 
 logger = logging.getLogger(__name__)
 
-SLOTS_COTIZACION = ["tipo_porton", "ancho", "alto", "medidas_confirmadas", "tipo_madera", "madera_id", "accesorios", "fuera_ciudad"]
+SLOTS_COTIZACION = [
+    "tipo_porton", "diseno", "ancho", "alto", "medidas_confirmadas", "tipo_madera", "madera_id", "accesorios", "ubicacion",
+]
 SLOTS_PEDIDO = ["pedido_codigo", "pedido_confirmado", "preferencia_reunion"]
+# Estados del pedido que ve el asistente: un portón que espera el precio de Ventas, y uno ya cotizado.
+POR_COTIZAR = "COTIZACION_SOLICITADA"
+COTIZADO = "COTIZADO"
+EN_REVISION = (
+    "Su solicitud *{codigo}* todavía está en revisión: nuestra encargada de ventas le enviará la proforma con el precio "
+    "por este chat en menos de 24 horas."
+)
+PREGUNTA_REUNION = (
+    "¿Agendamos una reunión con un asesor para acordar los detalles y la forma de pago? La reunión no tiene costo."
+)
 
 # Valor canónico de la entidad `accesorio` (sinónimos en data/nlu.yml) → prefijo de su código en el
 # catálogo y título de su botón. Qué accesorio corresponde a cada tipo de portón lo decide el catálogo.
@@ -35,12 +48,12 @@ FAMILIAS_ACCESORIO = {
     "puerta_ingreso": {"prefijo": "PUERTA_INGRESO", "boton": "Puerta de ingreso"},
 }
 BOTON_NINGUNO = {"title": "Ninguno", "payload": "/negar"}
-# Localidades a 45 minutos o más de Santa Cruz de la Sierra y otras ciudades del país (texto sin tildes).
-LOCALIDADES_FUERA = (
-    r"\b(montero|warnes|cotoca|la guardia|el torno|porongo|okinawa|portachuelo|minero|yapacani|san julian|samaipata|"
-    r"camiri|puerto suarez|puerto quijarro|san ignacio|concepcion|cochabamba|la paz|el alto|sucre|tarija|oruro|potosi|"
-    r"trinidad|cobija|riberalta)\b"
-)
+# Con 4 opciones, WhatsApp las muestra como lista: "Motor", "Puerta de ingreso", "Motor y puerta" y "Ninguno".
+BOTON_AMBOS = {"title": "Motor y puerta", "payload": '/agregar_accesorio{"accesorio": "ambos"}'}
+# "Ambos", "los dos", "todo": el cliente quiere los dos accesorios.
+AMBOS = r"\b(ambos|ambas|los dos|las dos|todos|todo eso|motor y puerta)\b"
+# "¿Dónde están?", "mándeme su ubicación": pregunta por la del negocio, no envía la suya.
+PIDE_UBICACION_DEL_NEGOCIO = r"\b(su ubicacion|su direccion|donde (estan|queda|quedan)|me (manda|pasa|envia)|mandeme|pasame|enviame)\b"
 
 
 # --- Utilidades ------------------------------------------------------------------------------
@@ -86,6 +99,9 @@ def _normalizar_accesorios(valor: Any) -> List[Text]:
     familias: List[Text] = []
     for elemento in valor if isinstance(valor, list) else [valor]:
         texto = normalizar_texto(str(elemento))
+        if re.search(AMBOS, texto):
+            # Botón "Motor y puerta" o "los dos": todas las familias (después se filtra lo compatible con el portón).
+            return list(FAMILIAS_ACCESORIO)
         if texto in FAMILIAS_ACCESORIO:
             familia = texto
         elif re.search(r"motor|automat", texto):
@@ -156,11 +172,12 @@ def _validar_medida(slot: Text, valor: Any, dispatcher: CollectingDispatcher, tr
     return resultado
 
 
-def _precio_producto(producto: Dict[Text, Any]) -> Text:
+def _detalle_producto(producto: Dict[Text, Any]) -> Text:
+    """Precio fijo, o en qué maderas se fabrica un portón: su precio lo envía Ventas (el bot no conoce precios de portones)."""
     if producto["modo_precio"] == "FIJO":
         return f"{formatear_bs(producto['precio_fijo'])} Bs"
-    precios = [f"{p['madera']} {formatear_bs(p['precio_m2'])} Bs/m²" for p in producto["precios"]]
-    return " · ".join(precios) if precios else "precio a consultar"
+    maderas = [m["madera"] for m in producto.get("maderas", [])]
+    return f"a medida, en {' o '.join(maderas)}" if maderas else "a medida"
 
 
 def _payload_accesorio(familia: Text) -> Text:
@@ -181,35 +198,48 @@ async def _maderas_para(tipo: Optional[Text]) -> List[Dict[Text, Any]]:
     return list(maderas.values())
 
 
-def _mensaje_cotizacion(pedido: Dict[Text, Any]) -> Text:
-    """Desglose del pedido que devuelve el cotizador del backend: un precio referencial (el final lo acuerda el asesor)."""
+def _mensaje_cotizacion_parque(pedido: Dict[Text, Any]) -> Text:
+    """Cotización de un parque del catálogo: precio fijo, sin medidas. El lugar de instalación se define en la reunión."""
     producto = pedido["producto"]
-    if not producto.get("tipo_porton"):
-        # Parque del catálogo: precio fijo, sin medidas. El lugar de instalación se define en la reunión.
-        gama = f" ({producto['linea']})" if producto.get("linea") else ""
-        return "\n".join([
-            f"Su cotización *{pedido['codigo']}*:",
-            f"• {producto['nombre']}{gama}: {formatear_bs(pedido['subtotal_base'])} Bs",
-            f"*Total referencial: {formatear_bs(pedido['total_final'])} Bs*",
-            f"Es un precio referencial, válido hasta el {formatear_fecha(pedido['valido_hasta'])}: el precio final, el "
-            "lugar de instalación y el traslado se acuerdan con un asesor. Le envío la proforma en PDF.",
-        ])
-    tipo = producto["tipo_porton"].lower()
-    lineas = [
+    gama = f" ({producto['linea']})" if producto.get("linea") else ""
+    return "\n".join([
         f"Su cotización *{pedido['codigo']}*:",
-        f"• Portón {tipo} de {pedido['madera']['nombre']}, {formatear_metros(pedido['ancho_m'])} m × "
-        f"{formatear_metros(pedido['alto_m'])} m = {formatear_m2(pedido['area_m2'])} m² × "
-        f"{formatear_bs(pedido['precio_m2'])} Bs/m²: {formatear_bs(pedido['subtotal_base'])} Bs",
-    ]
-    lineas += [f"• {a['nombre']}: {formatear_bs(a['precio'])} Bs" for a in pedido["adicionales"]]
-    if pedido.get("fuera_ciudad"):
-        lineas.append("• Traslado fuera de la ciudad: se acuerda con el asesor")
-    lineas.append(f"*Total referencial: {formatear_bs(pedido['total_final'])} Bs*")
-    lineas.append(
-        f"Es un precio referencial, válido hasta el {formatear_fecha(pedido['valido_hasta'])}: el precio final se acuerda "
-        "con un asesor. Le envío la proforma en PDF."
+        f"• {producto['nombre']}{gama}: {formatear_bs(pedido['subtotal_base'])} Bs",
+        f"*Total referencial: {formatear_bs(pedido['total_final'])} Bs*",
+        f"Es un precio referencial, válido hasta el {formatear_fecha(pedido['valido_hasta'])}: el precio final, el "
+        "lugar de instalación y el traslado se acuerdan con un asesor. Le envío la proforma en PDF.",
+    ])
+
+
+def _codigo_pedido(tracker: Tracker) -> Optional[Text]:
+    """El código que envía un botón (codigo_pedido) o que escribió el cliente ("MCH-2026-0012")."""
+    codigo = next(tracker.get_latest_entity_values("codigo_pedido"), None)
+    if not codigo:
+        encontrado = re.search(r"\bmch-\d{4}-\d{4,}\b", _texto(tracker))
+        codigo = encontrado.group(0) if encontrado else None
+    return codigo.upper() if isinstance(codigo, str) else None
+
+
+async def _cotizacion_del_cliente(tracker: Tracker) -> Tuple[Optional[Text], Optional[Dict[Text, Any]]]:
+    """(código pedido, pedido) de la cotización a la que se refiere el cliente: la del botón o la que nombra; si no nombra
+    ninguna, su pedido más reciente que ya tiene cotización (o el que todavía la espera). Lanza ErrorBackend."""
+    codigo = _codigo_pedido(tracker)
+    pedidos = await backend.estado_pedidos(tracker.sender_id, codigo)
+    if codigo:
+        return codigo, (pedidos[0] if pedidos else None)
+    pedido = next((p for p in pedidos if p["estado"] == COTIZADO), None) or next(
+        (p for p in pedidos if p["estado"] == POR_COTIZAR), None
     )
-    return "\n".join(lineas)
+    return (pedido["codigo"] if pedido else None), pedido
+
+
+def _botones_cotizacion(codigo: Text) -> List[Dict[Text, Text]]:
+    """Los mismos que envía el backend con la cotización de Ventas."""
+    return [
+        {"title": "Sí, agendar", "payload": "/aceptar_cotizacion" + json.dumps({"codigo_pedido": codigo})},
+        {"title": "Tengo dudas", "payload": "/hablar_con_asesor"},
+        {"title": "Ahora no", "payload": "/negar"},
+    ]
 
 
 # --- Acciones ----------------------------------------------------------------------------------
@@ -236,19 +266,22 @@ class ActionMostrarCatalogo(Action):
             if de_catalogo:
                 lineas.append(parques.resumen_para_catalogo(de_catalogo))
                 productos = [p for p in productos if p not in de_catalogo]
-            lineas += [f"• {p['nombre']}: {_precio_producto(p)}" for p in productos]
+            lineas += [f"• {p['nombre']}: {_detalle_producto(p)}" for p in productos]
             if not categoria["productos"]:
                 lineas.append("• Modelos y precios a consultar con un asesor.")
         accesorios = [a for a in catalogo["accesorios"] if a["tipo_adicional"] == "ACCESORIO"]
         if accesorios:
-            lineas.append("*Accesorios*")
-            lineas += [f"• {a['nombre']}: +{formatear_bs(a['precio'])} Bs" for a in accesorios]
+            lineas.append("*Accesorios para portones*")
+            lineas += [f"• {a['nombre']}" for a in accesorios]
 
         # Durante una cotización, el formulario retoma la pregunta pendiente justo después.
         if tracker.active_loop.get("name"):
             dispatcher.utter_message(text="\n".join(lineas))
             return []
-        lineas.append("El precio de un portón depende de sus medidas. ¿Le preparo una cotización o le muestro los parques?")
+        lineas.append(
+            "El precio de un portón depende del diseño y de las medidas: se lo envía nuestra encargada de ventas. "
+            "¿Le preparo una solicitud de cotización o le muestro los parques?"
+        )
         dispatcher.utter_message(
             text="\n".join(lineas),
             buttons=[
@@ -397,12 +430,51 @@ class ActionCotizarParque(Action):
                 dispatcher.utter_message(response="utter_error_backend")
             return [SlotSet("pedido_codigo", None)]
 
-        dispatcher.utter_message(text=_mensaje_cotizacion(pedido))
+        dispatcher.utter_message(text=_mensaje_cotizacion_parque(pedido))
         dispatcher.utter_message(json_message={"adjunto": "proforma", "pedido": pedido["codigo"]})
         return [SlotSet(slot, None) for slot in SLOTS_COTIZACION] + [
             SlotSet("pedido_codigo", pedido["codigo"]),
             SlotSet("parque", None),
         ]
+
+
+class ActionPreguntarDiseno(Action):
+    """Los diseños del catálogo para ese tipo de portón, una tarjeta con foto por diseño, y la opción de otro diseño."""
+
+    def name(self) -> Text:
+        return "action_ask_diseno"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
+        try:
+            disenos = portones.disenos_del_tipo(await backend.obtener_catalogo(), tipo)[: portones.MAX_TARJETAS]
+        except backend.ErrorBackend:
+            # Con el próximo mensaje, el formulario sigue sin preguntar el diseño (ver required_slots).
+            logger.exception("No se pudo leer el catálogo de diseños")
+            dispatcher.utter_message(response="utter_error_backend")
+            return []
+        if not disenos:
+            # El formulario solo pregunta el diseño si hay diseños; si justo dejaron de estar, queda la otra opción.
+            dispatcher.utter_message(
+                text="¿Tiene algún diseño en mente? Toque «Otro diseño» y lo conversa con el asesor.",
+                buttons=[portones.BOTON_OTRO_DISENO],
+            )
+            return []
+        if portones.ya_mostro_disenos(tracker.events):
+            # Al repetir la pregunta no se reenvían las fotos (WhatsApp limita los mensajes seguidos).
+            dispatcher.utter_message(
+                text="Toque «Elegir este» debajo de la foto del diseño que le guste, o «Otro diseño» si tiene otro en mente.",
+                buttons=[portones.BOTON_OTRO_DISENO],
+            )
+            return []
+        for diseno in disenos:
+            dispatcher.utter_message(json_message={"tarjeta": portones.tarjeta_diseno(diseno)})
+        dispatcher.utter_message(
+            text=f"Toque «Elegir este» en el diseño de portón {tipo} que más le guste. "
+            "Si tiene otro en mente, también lo fabricamos: lo conversa con el asesor.",
+            buttons=[portones.BOTON_OTRO_DISENO],
+        )
+        return []
 
 
 class ActionPreguntarConfirmacionMedidas(Action):
@@ -424,34 +496,26 @@ class ActionPreguntarConfirmacionMedidas(Action):
 
 
 class ActionPreguntarMadera(Action):
-    """Ofrece las maderas que hay en la base de datos para ese portón, con su precio por m²."""
+    """Ofrece las maderas que hay en la base de datos para ese portón. Sin precios (los envía Ventas) ni stock (es
+    información interna: si falta madera, el pedido queda en revisión de stock y se avisa solo al encargado)."""
 
     def name(self) -> Text:
         return "action_ask_tipo_madera"
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
         tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
-        ancho, alto = _medidas(tracker)
         try:
-            maderas = await backend.maderas_disponibles(tipo, ancho, alto)
+            maderas = await backend.maderas_disponibles(tipo)
         except backend.ErrorBackend:
             logger.exception("No se pudieron leer las maderas")
             dispatcher.utter_message(response="utter_error_backend")
             return []
         if not maderas:
-            dispatcher.utter_message(text=f"Por ahora no tengo precios de madera para portones {tipo}s. Un asesor le escribirá en breve.")
+            dispatcher.utter_message(text=f"Por ahora no tengo maderas para portones {tipo}s. Un asesor le escribirá en breve.")
             return []
-
-        # Se ofrecen las que alcanzan para estas medidas; si ninguna alcanza, todas (la fabricación esperaría stock).
-        con_stock = [m for m in maderas if m.get("stock_suficiente")]
-        lineas = [f"¿En qué madera lo quiere? Precio por m² del portón {tipo}:"]
-        lineas += [
-            f"• {m['nombre']}: {formatear_bs(m['precio_m2'])} Bs/m²" + ("" if m.get("stock_suficiente") else " (sin stock suficiente por ahora)")
-            for m in maderas
-        ]
         dispatcher.utter_message(
-            text="\n".join(lineas),
-            buttons=[{"title": m["nombre"], "payload": _payload_madera(m)} for m in (con_stock or maderas)],
+            text=f"¿En qué madera quiere su portón {tipo}?",
+            buttons=[{"title": m["nombre"], "payload": _payload_madera(m)} for m in maderas],
         )
         return []
 
@@ -468,43 +532,43 @@ class ActionPreguntarAccesorios(Action):
             logger.exception("No se pudo leer el catálogo")
             compatibles = {}
 
-        if not compatibles:  # sin catálogo, la pregunta va sin precios
+        if not compatibles:  # sin catálogo: los dos accesorios de siempre
             dispatcher.utter_message(
                 text="¿Desea agregar un motor o una puerta de ingreso peatonal? "
-                "Responda, por ejemplo, «con motor» o «ninguno».",
+                "Puede elegir uno, los dos o ninguno.",
                 buttons=[
                     *({"title": f["boton"], "payload": _payload_accesorio(c)} for c, f in FAMILIAS_ACCESORIO.items()),
+                    BOTON_AMBOS,
                     BOTON_NINGUNO,
                 ],
             )
             return []
 
+        # Sin precios: el precio del portón con sus accesorios lo envía Ventas.
         lineas = [f"¿Desea agregar algún accesorio a su portón {tipo}?"]
-        lineas += [f"• {a['nombre']}: +{formatear_bs(a['precio'])} Bs" for a in compatibles.values()]
-        lineas.append("Puede elegir uno o escribir, por ejemplo, «motor y puerta».")
+        lineas += [f"• {a['nombre']}" for a in compatibles.values()]
+        lineas.append("Puede elegir uno, los dos o ninguno.")
         dispatcher.utter_message(
             text="\n".join(lineas),
             buttons=[
                 *({"title": FAMILIAS_ACCESORIO[c]["boton"], "payload": _payload_accesorio(c)} for c in compatibles),
+                *([BOTON_AMBOS] if len(compatibles) > 1 else []),
                 BOTON_NINGUNO,
             ],
         )
         return []
 
 
-class ActionPreguntarFueraCiudad(Action):
+class ActionPreguntarUbicacion(Action):
+    """Dónde se instala: la ubicación de WhatsApp o la dirección escrita. Con ella, Ventas incluye el traslado."""
+
     def name(self) -> Text:
-        return "action_ask_fuera_ciudad"
+        return "action_ask_ubicacion"
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
-        # El traslado no tiene un precio fijo: se acuerda con el asesor (decisión del 2026-11-25).
         dispatcher.utter_message(
-            text="¿La instalación será *fuera de la ciudad* (a 45 minutos o más)? En ese caso, el traslado tiene un "
-            "costo adicional que se acuerda con el asesor.",
-            buttons=[
-                {"title": "Sí, fuera de ciudad", "payload": "/confirmar"},
-                {"title": "No, en la ciudad", "payload": "/negar"},
-            ],
+            text="Por último, ¿dónde se instalará el portón? Envíeme la *ubicación* desde WhatsApp (📎 → Ubicación) "
+            "o escríbame la dirección: barrio, calle, número y alguna referencia."
         )
         return []
 
@@ -514,6 +578,86 @@ class ValidarFormularioCotizacion(FormValidationAction):
 
     def name(self) -> Text:
         return "validate_formulario_cotizacion"
+
+    async def required_slots(
+        self, domain_slots: List[Text], dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
+    ) -> List[Text]:
+        # El diseño se pregunta solo si el catálogo tiene diseños para ese tipo de portón (con sus fotos).
+        slots = list(domain_slots)
+        if "diseno" in slots and not await self._ofrece_disenos(tracker):
+            slots.remove("diseno")
+        return slots
+
+    @staticmethod
+    async def _ofrece_disenos(tracker: Tracker) -> bool:
+        try:
+            catalogo = await backend.obtener_catalogo()
+        except backend.ErrorBackend:
+            logger.exception("No se pudo leer el catálogo de diseños")
+            return False
+        return bool(portones.disenos_del_tipo(catalogo, _normalizar_tipo(tracker.get_slot("tipo_porton"))))
+
+    @staticmethod
+    def _es_direccion(tracker: Tracker) -> bool:
+        """El cliente está escribiendo la dirección de la instalación: sus números y palabras ("calle 21", "frente a la
+        puerta del mercado", "calle Los Cedros") no son medidas, accesorios ni maderas."""
+        return tracker.get_slot("requested_slot") == "ubicacion" and bool(
+            portones.direccion_escrita(tracker.latest_message.get("text"), _intent(tracker))
+        )
+
+    async def extract_diseno(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> Dict[Text, Any]:
+        # El botón envía el código; si el cliente escribe, se busca el nombre del diseño o "otro".
+        codigo = next(tracker.get_latest_entity_values("diseno"), None)
+        if codigo:
+            return {"diseno": codigo}
+        if tracker.get_slot("requested_slot") != "diseno":
+            return {}
+        texto = tracker.latest_message.get("text")
+        if portones.pide_otro_diseno(texto):
+            return {"diseno": portones.OTRO_DISENO}
+        try:
+            disenos = portones.disenos_del_tipo(await backend.obtener_catalogo(), _normalizar_tipo(tracker.get_slot("tipo_porton")))
+        except backend.ErrorBackend:
+            return {}
+        diseno = portones.buscar_diseno(texto, disenos)
+        return {"diseno": diseno["codigo"]} if diseno else {}
+
+    async def extract_ubicacion(
+        self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
+    ) -> Dict[Text, Any]:
+        # La ubicación de WhatsApp vale en cualquier momento del formulario; la dirección escrita, cuando se la pidió.
+        ubicacion = portones.ubicacion_compartida(tracker.latest_message.get("entities", []))
+        if ubicacion:
+            return {"ubicacion": ubicacion}
+        if tracker.get_slot("requested_slot") != "ubicacion":
+            return {}
+        direccion = portones.direccion_escrita(tracker.latest_message.get("text"), _intent(tracker))
+        return {"ubicacion": {"direccion": direccion}} if direccion else {}
+
+    async def validate_diseno(
+        self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
+    ) -> Dict[Text, Any]:
+        if not isinstance(value, str):
+            return {"diseno": None}
+        if value.strip().upper() == portones.OTRO_DISENO:
+            return {"diseno": portones.OTRO_DISENO}
+        try:
+            disenos = portones.disenos_del_tipo(await backend.obtener_catalogo(), _normalizar_tipo(tracker.get_slot("tipo_porton")))
+        except backend.ErrorBackend:
+            logger.exception("No se pudo leer el catálogo de diseños")
+            return {"diseno": portones.OTRO_DISENO}  # no se traba la solicitud: el diseño se conversa con el asesor
+        diseno = portones.buscar_diseno(value, disenos)
+        if diseno:
+            return {"diseno": diseno["codigo"]}
+        dispatcher.utter_message(text="Ese diseño ya no está en nuestro catálogo. Elija uno de los que le mostré, o «Otro diseño».")
+        return {"diseno": None}
+
+    def validate_ubicacion(
+        self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
+    ) -> Dict[Text, Any]:
+        if isinstance(value, dict) and (value.get("lat") is not None or value.get("direccion")):
+            return {"ubicacion": value}
+        return {"ubicacion": None}
 
     async def extract_ancho(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> Dict[Text, Any]:
         return _extraer_medida(tracker, "ancho")
@@ -527,26 +671,10 @@ class ValidarFormularioCotizacion(FormValidationAction):
         if tracker.get_slot("requested_slot") != "accesorios":
             return {}
         nombro_accesorio = any(e.get("entity") == "accesorio" for e in tracker.latest_message.get("entities", []))
+        if not nombro_accesorio and re.search(AMBOS, _texto(tracker)):
+            return {"accesorios": list(FAMILIAS_ACCESORIO)}  # "los dos", "ambos"
         dijo_ninguno = _intent(tracker) == "negar" or re.search(r"\b(ningun[oa]?|nada|sin accesorios?)\b", _texto(tracker))
         return {"accesorios": []} if dijo_ninguno and not nombro_accesorio else {}
-
-    async def extract_fuera_ciudad(
-        self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
-    ) -> Dict[Text, Any]:
-        # "Sí" y "no" ya los resuelve el mapeo from_intent; aquí se leen respuestas libres.
-        if tracker.get_slot("requested_slot") != "fuera_ciudad" or _intent(tracker) in ("confirmar", "negar"):
-            return {}
-        texto = _texto(tracker)
-        if re.search(r"\b(dentro|en la ciudad|aqui|aca|cerca)\b", texto):
-            return {"fuera_ciudad": False}
-        if re.search(r"\b(fuera|afueras?|provincia|lejos|otro departamento|otra ciudad)\b", texto) or re.search(LOCALIDADES_FUERA, texto):
-            return {"fuera_ciudad": True}
-        # "Sí, es en Montero" o "no, aquí nomás": el modelo puede leerlo como otra intención, pero responde a la pregunta.
-        if re.match(r"(si|claro|asi es|exacto|correcto)\b", texto):
-            return {"fuera_ciudad": True}
-        if re.match(r"no\b", texto):
-            return {"fuera_ciudad": False}
-        return {}
 
     async def extract_tipo_madera(
         self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
@@ -567,6 +695,8 @@ class ValidarFormularioCotizacion(FormValidationAction):
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
         tipo = _normalizar_tipo(value)
+        if self._es_direccion(tracker):
+            return {"tipo_porton": _normalizar_tipo(_valor_previo(tracker, "tipo_porton"))}
         if tipo is None:
             # Una entidad dudosa (DIET leyó "dos" como tipo en "tres por dos veinte") no borra el tipo ya elegido.
             previo = _normalizar_tipo(_valor_previo(tracker, "tipo_porton"))
@@ -587,6 +717,8 @@ class ValidarFormularioCotizacion(FormValidationAction):
         tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
         # Si el bot no está preguntando la madera y ya había una elegida, una entidad dudosa no la borra ni genera avisos.
         previa = {"tipo_madera": _valor_previo(tracker, "tipo_madera"), "madera_id": _valor_previo(tracker, "madera_id")}
+        if self._es_direccion(tracker):
+            return previa
         if previa["madera_id"] and tracker.get_slot("requested_slot") != "tipo_madera":
             resultado = await self._madera_para(value, tipo, dispatcher, avisar=False)
             return resultado if resultado["madera_id"] else previa
@@ -615,12 +747,29 @@ class ValidarFormularioCotizacion(FormValidationAction):
     def validate_ancho(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
+        if self._es_direccion(tracker):
+            return {"ancho": _valor_previo(tracker, "ancho")}
         return _validar_medida("ancho", value, dispatcher, tracker)
 
     def validate_alto(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
+        if self._es_direccion(tracker):
+            return {"alto": _valor_previo(tracker, "alto")}
         return _validar_medida("alto", value, dispatcher, tracker)
+
+    async def extract_medidas_confirmadas(
+        self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
+    ) -> Dict[Text, Any]:
+        # "De acuerdo" o "confirmo" que el modelo leyó como aceptar una cotización: sin el código que trae el botón
+        # «Sí, agendar», es la respuesta a "¿las medidas son correctas?" (y no cierra la solicitud).
+        if (
+            tracker.get_slot("requested_slot") == "medidas_confirmadas"
+            and _intent(tracker) == "aceptar_cotizacion"
+            and not _codigo_pedido(tracker)
+        ):
+            return {"medidas_confirmadas": True}
+        return {}
 
     def validate_medidas_confirmadas(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
@@ -640,6 +789,8 @@ class ValidarFormularioCotizacion(FormValidationAction):
     ) -> Dict[Text, Any]:
         if value is None:
             return {"accesorios": None}
+        if self._es_direccion(tracker):
+            return {"accesorios": _valor_previo(tracker, "accesorios")}
         familias = _normalizar_accesorios(value)
         if value and not familias:
             dispatcher.utter_message(response="utter_accesorio_desconocido")
@@ -650,46 +801,56 @@ class ValidarFormularioCotizacion(FormValidationAction):
             familias = list(dict.fromkeys(previas + familias))
         return {"accesorios": familias}
 
-    def validate_fuera_ciudad(
-        self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
-    ) -> Dict[Text, Any]:
-        return {"fuera_ciudad": value if isinstance(value, bool) else None}
-
-
-class ActionCotizar(Action):
-    """Pide el precio al cotizador del backend, que además crea el pedido; envía el desglose y la proforma."""
+class ActionSolicitarCotizacion(Action):
+    """Envía la solicitud del portón al backend, que la deja para Ventas y avisa a la encargada. El bot no da precio: le
+    confirma al cliente lo que pidió y que la proforma con el precio le llega por este chat en menos de 24 horas."""
 
     def name(self) -> Text:
-        return "action_cotizar"
+        return "action_solicitar_cotizacion"
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
         tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
         ancho, alto = _medidas(tracker)
         familias = _normalizar_accesorios(tracker.get_slot("accesorios"))
+        ubicacion = tracker.get_slot("ubicacion") or {}
+        codigo_diseno = tracker.get_slot("diseno")
         try:
-            compatibles = _accesorios_compatibles(await backend.obtener_catalogo(), tipo)
+            catalogo = await backend.obtener_catalogo()
+            compatibles = _accesorios_compatibles(catalogo, tipo)
             sin_catalogo = [f for f in familias if f not in compatibles]
             if sin_catalogo:
                 logger.warning("Accesorios sin equivalente para portón %s: %s", tipo, sin_catalogo)
-            pedido = await backend.cotizar({
+            diseno = portones.buscar_diseno(codigo_diseno, portones.disenos_del_tipo(catalogo, tipo))
+            solicitud: Dict[Text, Any] = {
                 "wa_id": tracker.sender_id,
                 "tipo_porton": tipo.upper(),
                 "madera_id": tracker.get_slot("madera_id"),
                 "ancho_m": float(ancho),
                 "alto_m": float(alto),
                 "accesorios": [compatibles[f]["codigo"] for f in familias if f in compatibles],
-                "fuera_ciudad": bool(tracker.get_slot("fuera_ciudad")),
-            })
+            }
+            if diseno:
+                solicitud["diseno"] = diseno["codigo"]
+            elif codigo_diseno == portones.OTRO_DISENO:
+                solicitud["observaciones"] = "Quiere otro diseño, que no está en el catálogo: conversarlo con el cliente."
+            if ubicacion.get("direccion"):
+                solicitud["direccion"] = ubicacion["direccion"]
+            if ubicacion.get("lat") is not None:
+                solicitud["ubicacion"] = {"lat": ubicacion["lat"], "lng": ubicacion["lng"]}
+            pedido = await backend.solicitar_cotizacion_porton(solicitud)
         except backend.ErrorBackend:
-            # Los datos se conservan: si el cliente vuelve a pedir la cotización, se reintenta sin preguntar.
-            logger.exception("No se pudo cotizar para %s", tracker.sender_id)
+            # Los datos se conservan: si el cliente lo vuelve a pedir, se reintenta sin preguntar todo de nuevo.
+            logger.exception("No se pudo registrar la solicitud de cotización de %s", tracker.sender_id)
             dispatcher.utter_message(response="utter_error_backend")
             return [SlotSet("pedido_codigo", None)]
 
-        dispatcher.utter_message(text=_mensaje_cotizacion(pedido))
-        # El backend arma el PDF y lo adjunta; Rasa solo indica qué documento enviar.
-        dispatcher.utter_message(json_message={"adjunto": "proforma", "pedido": pedido["codigo"]})
-        return [SlotSet(slot, None) for slot in SLOTS_COTIZACION] + [SlotSet("pedido_codigo", pedido["codigo"])]
+        accesorios = [compatibles[f]["nombre"].lower() for f in familias if f in compatibles]
+        dispatcher.utter_message(
+            text=portones.mensaje_solicitud(
+                pedido["codigo"], tipo, diseno, ancho, alto, tracker.get_slot("tipo_madera"), accesorios, ubicacion
+            )
+        )
+        return [SlotSet(slot, None) for slot in SLOTS_COTIZACION + SLOTS_PEDIDO]
 
 
 class ValidarFormularioConfirmarPedido(FormValidationAction):
@@ -708,13 +869,21 @@ class ValidarFormularioConfirmarPedido(FormValidationAction):
     def validate_pedido_confirmado(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
-        return {"pedido_confirmado": value if isinstance(value, bool) else None}
+        if not isinstance(value, bool):
+            return {"pedido_confirmado": None}
+        # «Sí, agendar» de la cotización que envió Ventas trae su código: puede ser otro pedido que el de esta pregunta
+        # (p. ej. llegó mientras confirmaba un parque). Se agenda el del botón; el otro queda cotizado.
+        codigo = _codigo_pedido(tracker) if value and _intent(tracker) == "aceptar_cotizacion" else None
+        if codigo and codigo != tracker.get_slot("pedido_codigo"):
+            return {"pedido_confirmado": True, "pedido_codigo": codigo}
+        return {"pedido_confirmado": value}
 
     def validate_preferencia_reunion(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
         texto = value.strip()[:300] if isinstance(value, str) else ""
-        return {"preferencia_reunion": texto or None}
+        # El payload de un botón ("/hablar_con_asesor") no es un horario: se vuelve a preguntar.
+        return {"preferencia_reunion": None if texto.startswith("/") else (texto or None)}
 
 
 class ActionProcesarConfirmacionPedido(Action):
@@ -755,6 +924,103 @@ class ActionProcesarConfirmacionPedido(Action):
         return reinicio
 
 
+class ActionAceptarCotizacion(Action):
+    """«Sí, agendar» en la cotización que envió Ventas (o "acepto la cotización"): deja el pedido listo para que el
+    formulario de confirmación pregunte el día y horario de la reunión. Si no hay una cotización que aceptar, lo explica y
+    el formulario termina sin preguntar."""
+
+    def name(self) -> Text:
+        return "action_aceptar_cotizacion"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        sin_pedido = [SlotSet(slot, None) for slot in SLOTS_PEDIDO]
+        try:
+            codigo, pedido = await _cotizacion_del_cliente(tracker)
+        except backend.ErrorBackend:
+            logger.exception("No se pudieron leer los pedidos de %s", tracker.sender_id)
+            dispatcher.utter_message(response="utter_error_backend")
+            return sin_pedido
+        if not pedido:
+            texto = f"No encuentro el pedido {codigo} a su nombre." if codigo else "No encuentro una cotización a su nombre."
+            dispatcher.utter_message(text=f"{texto} Si quiere, le preparo una ahora mismo.")
+            return sin_pedido
+        if pedido["estado"] == POR_COTIZAR:
+            dispatcher.utter_message(text=EN_REVISION.format(codigo=pedido["codigo"]))
+            return sin_pedido
+        if pedido["estado"] != COTIZADO:
+            # Ya pidió la reunión, o el pedido avanzó: se le cuenta en qué está.
+            dispatcher.utter_message(text=describir_pedido(pedido))
+            return sin_pedido
+        return [SlotSet("pedido_codigo", pedido["codigo"]), SlotSet("pedido_confirmado", True), SlotSet("preferencia_reunion", None)]
+
+
+class ActionVerCotizacion(Action):
+    """«Ver proforma» (botón de la plantilla, si la cotización llegó después de 24 h sin escribir) o "envíeme la
+    proforma": el backend adjunta el PDF y, si todavía no pidió la reunión, se le pregunta con los mismos botones."""
+
+    def name(self) -> Text:
+        return "action_ver_cotizacion"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        try:
+            codigo, pedido = await _cotizacion_del_cliente(tracker)
+        except backend.ErrorBackend:
+            logger.exception("No se pudieron leer los pedidos de %s", tracker.sender_id)
+            dispatcher.utter_message(response="utter_error_backend")
+            return []
+        if not pedido:
+            texto = f"No encuentro el pedido {codigo} a su nombre." if codigo else "No encuentro una cotización a su nombre."
+            dispatcher.utter_message(text=f"{texto} Si quiere, le preparo una ahora mismo.")
+            return []
+        if pedido["estado"] == POR_COTIZAR:
+            dispatcher.utter_message(text=EN_REVISION.format(codigo=pedido["codigo"]))
+            return []
+        dispatcher.utter_message(json_message={"adjunto": "proforma", "pedido": pedido["codigo"]})
+        if pedido["estado"] == COTIZADO:
+            dispatcher.utter_message(
+                text=f"Aquí tiene la proforma de su pedido *{pedido['codigo']}*. {PREGUNTA_REUNION}",
+                buttons=_botones_cotizacion(pedido["codigo"]),
+            )
+        else:
+            dispatcher.utter_message(text=f"Aquí tiene la proforma de su pedido *{pedido['codigo']}*.")
+        return []
+
+
+class ActionRecibirUbicacion(Action):
+    """"Le mando mi ubicación" sin la ubicación (durante la solicitud: se le explica cómo enviarla), o una ubicación fuera
+    de la solicitud de un portón. Si en realidad pregunta dónde está el negocio ("mándeme su ubicación"), se le responde
+    eso: las dos frases se parecen mucho y el modelo las confunde."""
+
+    def name(self) -> Text:
+        return "action_recibir_ubicacion"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        texto = tracker.latest_message.get("text") or ""
+        compartida = portones.ubicacion_compartida(tracker.latest_message.get("entities", []))
+        if not compartida and re.search(PIDE_UBICACION_DEL_NEGOCIO, _texto(tracker)):
+            return await ActionInformarNegocio().run(dispatcher, tracker, domain)
+        formulario = tracker.active_loop.get("name")
+        if formulario == "formulario_cotizacion":
+            dispatcher.utter_message(response="utter_como_enviar_ubicacion")
+            return []
+        if formulario:
+            # Confirmando la reunión: el lugar de la instalación se conversa con el asesor.
+            dispatcher.utter_message(response="utter_no_entendi_formulario")
+            return []
+        inicio = "Recibí su ubicación." if compartida else "Con gusto."
+        dispatcher.utter_message(
+            text=f"{inicio} La ubicación se la pido al final de la solicitud de cotización de un portón, para calcular "
+            "la instalación. ¿En qué le puedo ayudar?",
+            buttons=[
+                {"title": "Cotizar portón", "payload": "/cotizar_porton"},
+                {"title": "Ver parques", "payload": "/consultar_parques"},
+                {"title": "Hablar con asesor", "payload": "/hablar_con_asesor"},
+            ],
+        )
+        logger.info("Ubicación fuera de una solicitud de %s: %s", tracker.sender_id, texto[:80])
+        return []
+
+
 class ActionInformarNegocio(Action):
     """Consultas generales (ubicación, horario, formas de pago, tiempo de fabricación, cobertura). Nunca hay cobro."""
 
@@ -779,18 +1045,15 @@ class ActionConsultarEstadoPedido(Action):
         return "action_consultar_estado_pedido"
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
-        codigo = next(tracker.get_latest_entity_values("codigo_pedido"), None)
-        if not codigo:
-            encontrado = re.search(r"\bmch-\d{4}-\d{4,}\b", _texto(tracker))
-            codigo = encontrado.group(0) if encontrado else None
+        codigo = _codigo_pedido(tracker)
         try:
-            pedidos = await backend.estado_pedidos(tracker.sender_id, codigo.upper() if codigo else None)
+            pedidos = await backend.estado_pedidos(tracker.sender_id, codigo)
         except backend.ErrorBackend:
             logger.exception("No se pudo consultar el estado de los pedidos de %s", tracker.sender_id)
             dispatcher.utter_message(response="utter_error_backend")
             return []
         if codigo and not pedidos:
-            dispatcher.utter_message(text=f"No encuentro el pedido {codigo.upper()} a su nombre. Revise el código, por favor.")
+            dispatcher.utter_message(text=f"No encuentro el pedido {codigo} a su nombre. Revise el código, por favor.")
             return []
         dispatcher.utter_message(text=describir_pedidos(pedidos))
         return []

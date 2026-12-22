@@ -57,7 +57,11 @@ async function main() {
       name: plantilla.nombre,
       language: IDIOMA,
       category: 'UTILITY',
-      components: [{ type: 'BODY', text: plantilla.cuerpo, example: { body_text: [plantilla.ejemplo] } }],
+      components: [
+        { type: 'BODY', text: plantilla.cuerpo, example: { body_text: [plantilla.ejemplo] } },
+        // Botones de respuesta rápida: el payload de cada uno se fija al enviar la plantilla (mensajeDePlantilla).
+        ...(plantilla.botones ? [{ type: 'BUTTONS', buttons: plantilla.botones.map((text) => ({ type: 'QUICK_REPLY', text })) }] : []),
+      ],
     });
     console.log(`${plantilla.nombre}: creada · ${creada.status} · ${creada.category}`);
   }

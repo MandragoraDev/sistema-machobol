@@ -15,6 +15,15 @@ const PLANTILLAS = {
       + 'Si tiene alguna consulta, responda a este mensaje.',
     ejemplo: ['MCH-2026-0003', 'Su pedido ya salió de nuestro taller y está en camino para la instalación.'],
   },
+  // La cotización de un portón que envía Ventas, si el cliente no escribió en las últimas 24 h. Al tocar «Ver proforma»
+  // se abre la ventana y el asistente le envía el PDF y la pregunta de la reunión; «Tengo dudas» avisa a un asesor.
+  COTIZACION_LISTA: {
+    nombre: 'machobol_cotizacion_lista',
+    cuerpo: 'Hola, le escribimos de MACHOBOL: la cotización de su pedido {{1}} está lista.\n\n{{2}}\n\n'
+      + 'Toque «Ver proforma» para recibirla en PDF y agendar una reunión con un asesor.',
+    ejemplo: ['MCH-2026-0003', 'Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor. Precio: 23.500,00 Bs.'],
+    botones: ['Ver proforma', 'Tengo dudas'],
+  },
   AVISO_ENCARGADO: {
     nombre: 'machobol_aviso_encargado',
     cuerpo: 'Aviso del sistema MACHOBOL: {{1}}.\n\n{{2}}\n\nPuede ver el detalle en el panel de administración.',
@@ -41,14 +50,23 @@ function aParametro(texto) {
   return plano.length > MAX_PARAMETRO ? `${plano.slice(0, MAX_PARAMETRO - 1)}…` : plano;
 }
 
-/** Mensaje de la Cloud API que envía `plantilla` con sus parámetros {{1}}, {{2}}… en orden. */
-function mensajeDePlantilla(plantilla, parametros) {
+/**
+ * Mensaje de la Cloud API que envía `plantilla` con sus parámetros {{1}}, {{2}}… en orden. `payloads`, si la plantilla
+ * tiene botones de respuesta rápida, es lo que llega en el webhook cuando el cliente toca cada uno (en el mismo orden).
+ */
+function mensajeDePlantilla(plantilla, parametros, payloads = []) {
+  const botones = payloads.map((payload, indice) => ({
+    type: 'button',
+    sub_type: 'quick_reply',
+    index: String(indice),
+    parameters: [{ type: 'payload', payload }],
+  }));
   return {
     type: 'template',
     template: {
       name: plantilla.nombre,
       language: { code: IDIOMA },
-      components: [{ type: 'body', parameters: parametros.map((p) => ({ type: 'text', text: aParametro(p) })) }],
+      components: [{ type: 'body', parameters: parametros.map((p) => ({ type: 'text', text: aParametro(p) })) }, ...botones],
     },
   };
 }

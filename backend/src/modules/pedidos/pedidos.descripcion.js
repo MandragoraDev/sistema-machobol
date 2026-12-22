@@ -3,12 +3,15 @@ const { formatearDecimal, nombreMadera } = require('../../utils/formato');
 const conY = (partes) => (partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0]);
 
 /**
- * Qué se cotizó, en una línea, para los avisos al encargado:
- * "Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor corredizo, fuera de la ciudad".
+ * Qué se cotizó, en una línea, para los avisos al encargado y la cotización que envía Ventas:
+ * "Portón Corredizo «Clásico» de 4,00 × 2,20 m en Cedro 1″, con motor corredizo, fuera de la ciudad".
  * `pedido` es el detalle de pedidosRepository.obtenerPorCodigo (con sus adicionales).
  */
 function describirPedido(pedido) {
   let texto = pedido.producto;
+  if (pedido.diseno_nombre) {
+    texto += ` «${pedido.diseno_nombre}»`;
+  }
   if (pedido.ancho_m && pedido.alto_m) {
     texto += ` de ${formatearDecimal(pedido.ancho_m)} × ${formatearDecimal(pedido.alto_m)} m`;
   }

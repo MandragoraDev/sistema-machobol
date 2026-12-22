@@ -25,13 +25,14 @@ const PORTONES = [
 const PRECIOS_MADERA_EJEMPLO = { CORREDIZO: 2470, BATIENTE: 2500 };
 
 // Parques infantiles: precio fijo de catálogo (lista de precios de gerencia, 2026-12-02). Las fotos son copias livianas
-// en frontend/public/parques (<slug>-1.jpg, -2.jpg…). Los parques con accesorios de fibra y los miradores no están en
+// en frontend/public/parques (<slug>-1.jpg, -2.jpg…); las del Municipal Mediano y el Kinder Grande, desde el 2026-12-22,
+// provisorias hasta las definitivas de la puesta en marcha. Los parques con accesorios de fibra y los miradores no están en
 // el catálogo: los cotiza un asesor según lo que pida el cliente.
 const PARQUES = [
   { codigo: 'MINI_KINDER', nombre: 'Parque Mini Kinder', linea: 'Gama Kinder', precio: 8000, fotos: 3 },
   { codigo: 'KINDER_ESPECIAL', nombre: 'Parque Kinder Especial', linea: 'Gama Kinder', precio: 15000, fotos: 3 },
   { codigo: 'KINDER_MEDIANO', nombre: 'Parque Kinder Mediano', linea: 'Gama Kinder', precio: 25000, fotos: 2 },
-  { codigo: 'KINDER_GRANDE', nombre: 'Parque Kinder Grande', linea: 'Gama Kinder', precio: 45000, fotos: 1 },
+  { codigo: 'KINDER_GRANDE', nombre: 'Parque Kinder Grande', linea: 'Gama Kinder', precio: 45000, fotos: 3 },
   { codigo: 'ESTANDAR_MEDIANO', nombre: 'Parque Estándar Mediano', linea: 'Estándar / Especial', precio: 20000, fotos: 3 },
   { codigo: 'ESTANDAR_GRANDE', nombre: 'Parque Estándar Grande', linea: 'Estándar / Especial', precio: 28000, fotos: 3 },
   { codigo: 'ESPECIAL_MEDIANO', nombre: 'Parque Especial Mediano', linea: 'Estándar / Especial', precio: 22000, fotos: 3 },
@@ -41,7 +42,7 @@ const PARQUES = [
     linea: 'Parques municipales',
     precio: 58000,
     descripcion: 'Con resbalines de plancha.',
-    fotos: 0,
+    fotos: 3,
   },
 ];
 
@@ -58,7 +59,8 @@ const ACCESORIOS = [
 ];
 
 const ESTADOS_PEDIDO = [
-  { codigo: 'COTIZADO', nombre: 'Cotizado', descripcion: 'Cotización emitida con precio referencial.' },
+  { codigo: 'COTIZACION_SOLICITADA', nombre: 'Cotización solicitada', descripcion: 'El cliente pidió por WhatsApp la cotización de un portón; Ventas la revisa y le envía la proforma con el precio.' },
+  { codigo: 'COTIZADO', nombre: 'Cotizado', descripcion: 'Cotización enviada al cliente, con precio de Ventas o del catálogo.' },
   { codigo: 'REUNION_SOLICITADA', nombre: 'Reunión solicitada', descripcion: 'El cliente aceptó la cotización y pidió una reunión con un asesor.' },
   { codigo: 'REUNION_AGENDADA', nombre: 'Reunión agendada', descripcion: 'El asesor fijó la reunión para acordar el precio final y los pagos.' },
   { codigo: 'EN_PRODUCCION', nombre: 'En producción', descripcion: 'Anticipo recibido y madera descontada; avanza por las fases 1 a 10.' },

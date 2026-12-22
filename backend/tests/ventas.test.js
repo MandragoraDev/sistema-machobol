@@ -265,10 +265,11 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     ]));
   });
 
-  it('el Dashboard resume reuniones por agendar, pedidos sin madera y ventas del mes', async () => {
+  it('el Dashboard resume cotizaciones por enviar, reuniones por agendar, pedidos sin madera y ventas del mes', async () => {
     const res = await api(ventas, 'get', '/resumen');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
+      por_cotizar: 0,
       reuniones_por_agendar: expect.any(Number),
       reuniones_proximas: expect.any(Number),
       sin_madera: 1,

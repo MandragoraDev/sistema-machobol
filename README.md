@@ -153,11 +153,26 @@ Mientras el túnel está abierto, toda la API es accesible desde internet: ciér
 ### 4. Venta: cotización, reunión, pagos y producción
 
 El bot **nunca cobra**. Responde consultas (ubicación, horario, formas de pago, tiempo de fabricación, cobertura) con
-los datos que el Admin edita en **Configuración**, y cotiza un **precio referencial** con la fórmula del
-[plan](PLAN_MACHOBOL.md#21-cotizador-paramétrico-regla-fija) (aritmética entera, sin redondeos). Si al cliente le agrada,
-pide una **reunión con un asesor** y el día y horario que le convienen; el encargado recibe un aviso por WhatsApp.
+los datos que el Admin edita en **Configuración**.
 
-En el panel, **Ventas** lista las cotizaciones y las reuniones por agendar. En la ficha del pedido:
+**Portones (desde el 2026-12-22): el bot no da precios.** Arma una **solicitud de cotización**: diseño del catálogo (una
+tarjeta con foto por diseño, si hay diseños cargados para ese tipo), medidas referenciales, madera y accesorios (sin
+precios ni stock) y el lugar de la instalación (la ubicación de WhatsApp o la dirección escrita). La solicitud queda
+**Por cotizar** y el encargado recibe un aviso con un **precio sugerido interno** (la fórmula del
+[plan](PLAN_MACHOBOL.md#21-cotizador-paramétrico-regla-fija), con aritmética entera). La encargada de ventas la revisa en
+el panel y **envía la cotización con su precio**: el cliente recibe el precio, la proforma en PDF y los botones «Sí,
+agendar», «Tengo dudas» y «Ahora no». Si pasaron más de 24 h desde su último mensaje, va la plantilla
+`machobol_cotizacion_lista`, con el botón «Ver proforma».
+
+**Parques:** precio fijo del catálogo, con su proforma en el momento.
+
+Si al cliente le agrada la cotización, pide una **reunión con un asesor** y el día y horario que le convienen; el
+encargado recibe un aviso por WhatsApp.
+
+En el panel, **Ventas** lista primero las solicitudes por cotizar (las más antiguas arriba), y después las cotizaciones
+y las reuniones por agendar. En la ficha del pedido:
+0. En una solicitud de portón, Admin o Ventas ven el precio sugerido, el diseño y la ubicación («Ver en Google Maps»), y
+   **envían la cotización** con el precio y una nota opcional. Hasta entonces no hay proforma ni pagos.
 1. Admin o Ventas **agendan la reunión**: el cliente recibe la fecha por WhatsApp.
 2. El Admin registra el **precio final acordado** (con motivo; queda en el historial) y los **pagos** que recibe
    (QR del negocio, efectivo, transferencia o cheque). Un pago no se borra: se anula con un motivo.
@@ -176,6 +191,7 @@ En el panel, **Ventas** lista las cotizaciones y las reuniones por agendar. En l
 | `PUT /api/catalogo/precios/:maderaId` | Admin | Precio por m² de una madera para cada tipo de portón |
 | `GET /api/catalogo/parques` · `PUT /api/catalogo/parques/:id` | Todos · Admin | Catálogo de parques con fotos · precio, descripción y si se ofrece |
 | `POST /api/pedidos` | Admin, Ventas | Cotiza y crea el pedido `COTIZADO` |
+| `POST /api/ventas/pedidos/:codigo/cotizar` | Admin, Ventas | Envía la cotización de una solicitud de portón: `{ precio, nota?, desde: { estado } }`; pasa a `COTIZADO` y llega al cliente por WhatsApp con la proforma |
 | `GET /api/pedidos/:codigo` · `/proforma` | Todos · Admin, Ventas | Detalle del pedido · proforma en PDF |
 | `GET /api/ventas/pedidos` · `/resumen` | Admin, Ventas | Pedidos en etapa de venta (`?estado=CANCELADO`: los anulados) · contadores del Dashboard |
 | `PATCH /api/ventas/pedidos/:codigo/reunion` | Admin, Ventas | Fecha y hora de la reunión |
@@ -186,11 +202,13 @@ En el panel, **Ventas** lista las cotizaciones y las reuniones por agendar. En l
 | `GET` · `PUT /api/configuracion` | Todos · Admin | Datos del negocio que responde el bot y WhatsApp del encargado |
 | `GET /api/reportes/:tipo?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` | Admin | Reporte de `cobros`, `pedidos` o `madera` en el rango (hora de Bolivia): filas, totales y cómo se calcula |
 | `GET /api/reportes/:tipo/csv` · `/pdf` | Admin | El mismo reporte en CSV para Excel en español (UTF-8 con BOM, `;`, coma decimal) o en PDF |
-| `/api/internal/*` (`catalogo`, `maderas`, `cotizaciones`, `cotizaciones/parque`, `negocio`, `pedidos/estado`, `pedidos/:codigo/reunion`, `asesor`, `no-entendidos`) | Rasa (`X-Service-Token`) | Lo mismo, para el asistente |
+| `/api/internal/*` (`catalogo`, `maderas`, `solicitudes-porton`, `cotizaciones/parque`, `negocio`, `pedidos/estado`, `pedidos/:codigo/reunion`, `asesor`, `no-entendidos`) | Rasa (`X-Service-Token`) | Lo mismo, para el asistente |
 
 **Simular una venta por WhatsApp** (API, Rasa y acciones levantados): `npm run whatsapp:simular`, escribe "quiero un
-portón corredizo de 4 por 2,20" y sigue al bot hasta la cotización (la proforma queda en `backend/tmp/whatsapp-simulado/`).
-Responde "sí" para agendar y escribe el horario que prefieres: el pedido aparece en **Ventas** como reunión solicitada.
+portón corredizo de 4 por 2,20" y sigue al bot hasta la solicitud; la dirección se escribe (la ubicación de WhatsApp no se
+puede simular). La solicitud aparece en **Ventas → Por cotizar**: envía la cotización desde la ficha (la proforma queda en
+`backend/tmp/whatsapp-simulado/`). Con un parque, la cotización llega en el momento: responde "sí" para agendar y escribe
+el horario que prefieres; el pedido aparece en **Ventas** como reunión solicitada.
 
 ### 5. Logística, trazabilidad y pruebas
 

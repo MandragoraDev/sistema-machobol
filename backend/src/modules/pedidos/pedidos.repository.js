@@ -5,8 +5,11 @@ const DETALLE = `
          p.total_exacto, p.total_final, p.madera_id, p.madera_requerida_m2, p.canal, p.observaciones, p.creado_en,
          p.fuera_ciudad, p.fecha_reunion, p.preferencia_reunion,
          to_char(p.fecha_instalacion, 'YYYY-MM-DD') AS fecha_instalacion,
+         p.direccion_instalacion, p.ubicacion_lat, p.ubicacion_lng,
+         p.precio_cotizado, p.nota_cotizacion, p.cotizado_en, u.nombre AS cotizado_por_nombre,
          e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase_orden, f.nombre AS fase_nombre,
          pr.nombre AS producto, pr.tipo_porton, pr.codigo AS producto_codigo, pr.linea AS producto_linea,
+         d.codigo AS diseno_codigo, d.nombre AS diseno_nombre, d.fotos AS diseno_fotos,
          c.id AS cliente_id, c.wa_id, c.nombre AS cliente_nombre, c.ci_nit,
          m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg
   FROM pedidos p
@@ -14,7 +17,9 @@ const DETALLE = `
   JOIN productos pr ON pr.id = p.producto_id
   JOIN clientes c ON c.id = p.cliente_id
   LEFT JOIN fases_produccion f ON f.id = p.fase_actual_id
-  LEFT JOIN inventario_madera m ON m.id = p.madera_id`;
+  LEFT JOIN inventario_madera m ON m.id = p.madera_id
+  LEFT JOIN disenos_porton d ON d.id = p.diseno_id
+  LEFT JOIN usuarios u ON u.id = p.cotizado_por`;
 
 async function obtenerPorCodigo(codigo) {
   const { rows: [pedido] } = await query(`${DETALLE} WHERE p.codigo = $1`, [codigo]);
@@ -45,19 +50,39 @@ async function siguienteCodigo(client) {
   return `MCH-${anio}-${String((ultimo ?? 0) + 1).padStart(4, '0')}`;
 }
 
+/**
+ * Nuevo pedido en `p.estado`: COTIZADO (con precio) o COTIZACION_SOLICITADA (un portón pedido por WhatsApp, que espera
+ * el precio de Ventas).
+ */
 async function insertar(client, p) {
   const { rows: [{ id }] } = await client.query(
     `INSERT INTO pedidos
        (codigo, cliente_id, producto_id, ancho_m, alto_m, precio_m2_aplicado, subtotal_base, total_adicionales,
-        total_exacto, total_final, madera_id, madera_requerida_m2, estado_id, canal, creado_por, observaciones, fuera_ciudad)
+        total_exacto, total_final, madera_id, madera_requerida_m2, estado_id, canal, creado_por, observaciones, fuera_ciudad,
+        diseno_id, direccion_instalacion, ubicacion_lat, ubicacion_lng)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-             (SELECT id FROM estados_pedido WHERE codigo = 'COTIZADO'), $13, $14, $15, $16)
+             (SELECT id FROM estados_pedido WHERE codigo = $17), $13, $14, $15, $16, $18, $19, $20, $21)
      RETURNING id`,
     [p.codigo, p.cliente_id, p.producto_id, p.ancho_m, p.alto_m, p.precio_m2_aplicado, p.subtotal_base,
       p.total_adicionales, p.total_exacto, p.total_final, p.madera_id, p.madera_requerida_m2, p.canal,
-      p.creado_por, p.observaciones, p.fuera_ciudad],
+      p.creado_por, p.observaciones, p.fuera_ciudad, p.estado ?? 'COTIZADO', p.diseno_id ?? null,
+      p.direccion_instalacion ?? null, p.ubicacion_lat ?? null, p.ubicacion_lng ?? null],
   );
   return id;
+}
+
+/**
+ * Ventas envió la cotización: el pedido pasa a COTIZADO con su precio, que también es el precio acordado hasta la
+ * reunión (el trigger deja en el historial el cambio de estado y de precio, con el motivo).
+ */
+async function registrarCotizacion(client, id, { precio, nota, usuarioId }) {
+  await client.query(
+    `UPDATE pedidos
+     SET precio_cotizado = $2, total_final = $2, nota_cotizacion = $3, cotizado_por = $4, cotizado_en = now(),
+         estado_id = (SELECT id FROM estados_pedido WHERE codigo = 'COTIZADO')
+     WHERE id = $1`,
+    [id, precio, nota, usuarioId],
+  );
 }
 
 /** Accesorios y recargos con su precio congelado: si el catálogo cambia después, la cotización no se altera. */
@@ -188,6 +213,7 @@ module.exports = {
   siguienteCodigo,
   insertar,
   insertarAdicionales,
+  registrarCotizacion,
   bloquear,
   anotarCambio,
   cambiarEstado,

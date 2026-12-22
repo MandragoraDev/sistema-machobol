@@ -6,6 +6,7 @@ import { formatearBs, formatearDia, formatearFechaHora } from '../../utils/forma
 import AccionesVenta from '../ventas/AccionesVenta.jsx';
 import AnularPedido, { ESTADOS_ANULABLES } from '../ventas/AnularPedido.jsx';
 import CuentaPedido from '../ventas/CuentaPedido.jsx';
+import EnviarCotizacion from '../ventas/EnviarCotizacion.jsx';
 import AccionesPedido from './AccionesPedido.jsx';
 import EstadoPedido from './EstadoPedido.jsx';
 import HistorialPedido from './HistorialPedido.jsx';
@@ -23,6 +24,54 @@ function Dato({ etiqueta, children }) {
 
 // Antes de la producción: la venta (reunión, precio acordado, anticipo). Después: la logística (fases, instalación).
 const ESTADOS_VENTA = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA'];
+// Un portón pedido por WhatsApp que espera el precio de Ventas: antes de la venta.
+const POR_COTIZAR = 'COTIZACION_SOLICITADA';
+
+/** Precio del pedido: por cotizar (con el sugerido interno), cotizado por Ventas, referencial o acordado. */
+function Precio({ pedido }) {
+  if (pedido.estado === POR_COTIZAR) {
+    return (
+      <Dato etiqueta="Precio">
+        <span className="font-medium text-amber-800">Por cotizar</span>
+        <span className="block text-xs text-stone-500">Sugerido (interno): {formatearBs(pedido.total_exacto)} Bs</span>
+      </Dato>
+    );
+  }
+  const base = pedido.cotizacion ? 'Precio cotizado' : 'Precio referencial';
+  return (
+    <Dato etiqueta={pedido.precio_acordado ? 'Precio acordado' : base}>
+      <span className="font-medium tabular-nums">{formatearBs(pedido.total_final)} Bs</span>
+      {pedido.precio_acordado && (
+        <span className="block text-xs text-stone-500">
+          Cotizado: {formatearBs(pedido.cotizacion?.precio ?? pedido.total_exacto)} Bs
+        </span>
+      )}
+      {pedido.cotizacion && !pedido.precio_acordado && (
+        <span className="block text-xs text-stone-500">
+          Por {pedido.cotizacion.por ?? 'Ventas'}, el {formatearFechaHora(pedido.cotizacion.en)}
+        </span>
+      )}
+    </Dato>
+  );
+}
+
+/** Dónde se instala: la dirección que escribió el cliente y el enlace a la ubicación que envió por WhatsApp. */
+function Lugar({ instalacion }) {
+  if (!instalacion.direccion && !instalacion.ubicacion) return null;
+  return (
+    <span className="block text-xs text-stone-600">
+      {instalacion.direccion}
+      {instalacion.ubicacion && (
+        <>
+          {instalacion.direccion && ' · '}
+          <a href={instalacion.ubicacion.maps_url} target="_blank" rel="noopener noreferrer" className="text-primary underline-offset-2 hover:underline">
+            Ver en Google Maps
+          </a>
+        </>
+      )}
+    </span>
+  );
+}
 
 /** Bloque de la ficha. Es un contenedor de consulta (@container): su contenido se acomoda al ancho del bloque. */
 function Seccion({ titulo, children }) {
@@ -50,6 +99,7 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
     onCambio();
   };
   const enVenta = pedido && ESTADOS_VENTA.includes(pedido.estado);
+  const porCotizar = pedido?.estado === POR_COTIZAR;
   const vendeOAdministra = ['ADMIN', 'VENTAS'].includes(usuario.rol);
   const anulable = pedido && usuario.rol === 'ADMIN' && ESTADOS_ANULABLES.includes(pedido.estado);
   // Quién anuló el pedido, cuándo y por qué (la última entrada del historial que lo dejó cancelado).
@@ -99,11 +149,14 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
                 alto_m: pedido.alto_m,
               })}
               {pedido.producto.linea && <span className="block text-xs text-stone-500">{pedido.producto.linea}</span>}
+              {pedido.diseno && <span className="block text-xs text-stone-500">Diseño: {pedido.diseno.nombre}</span>}
+              {pedido.adicionales.some((a) => a.tipo_adicional === 'ACCESORIO') && (
+                <span className="block text-xs text-stone-500">
+                  Con {pedido.adicionales.filter((a) => a.tipo_adicional === 'ACCESORIO').map((a) => a.nombre.toLowerCase()).join(' y ')}
+                </span>
+              )}
             </Dato>
-            <Dato etiqueta={pedido.precio_acordado ? 'Precio acordado' : 'Precio referencial'}>
-              <span className="font-medium tabular-nums">{formatearBs(pedido.total_final)} Bs</span>
-              {pedido.precio_acordado && <span className="block text-xs text-stone-500">Cotizado: {formatearBs(pedido.total_exacto)} Bs</span>}
-            </Dato>
+            <Precio pedido={pedido} />
             <Dato etiqueta="Reunión">
               {pedido.reunion.fecha ? formatearFechaHora(pedido.reunion.fecha) : pedido.reunion.preferencia ? 'Por agendar' : '—'}
               {pedido.reunion.preferencia && <span className="block text-xs text-stone-500">Prefiere: {pedido.reunion.preferencia}</span>}
@@ -111,6 +164,7 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
             <Dato etiqueta="Instalación">
               {pedido.fecha_instalacion ? formatearDia(pedido.fecha_instalacion) : 'Sin programar'}
               {pedido.fuera_ciudad && <span className="block text-xs text-stone-500">Fuera de la ciudad: traslado a acordar</span>}
+              <Lugar instalacion={pedido.instalacion} />
             </Dato>
           </dl>
 
@@ -123,12 +177,17 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
           )}
 
           <div className="grid items-start gap-5 @4xl:grid-cols-2">
+            {porCotizar && vendeOAdministra && (
+              <Seccion titulo="Cotización">
+                <EnviarCotizacion pedido={pedido} onHecho={alTerminar} />
+              </Seccion>
+            )}
             {enVenta && vendeOAdministra && (
               <Seccion titulo="Venta">
                 <AccionesVenta key={`${pedido.estado}-${pedido.total_final}-${pedido.reunion.fecha}-${pedido.cuenta.pagado}`} pedido={pedido} rol={usuario.rol} onHecho={alTerminar} />
               </Seccion>
             )}
-            {!enVenta && !anulacion && (
+            {!enVenta && !porCotizar && !anulacion && (
               <Seccion titulo="Etapa">
                 <AccionesPedido
                   key={`${pedido.estado}-${pedido.fase?.orden}-${pedido.fecha_instalacion}`}
@@ -138,9 +197,12 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
                 />
               </Seccion>
             )}
-            <Seccion titulo="Pagos">
-              <CuentaPedido key={`${pedido.cuenta.pagado}-${pedido.cuenta.pagos.length}-${pedido.total_final}`} pedido={pedido} rol={usuario.rol} onHecho={alTerminar} />
-            </Seccion>
+            {/* Sin precio todavía no hay pagos: los registra el Admin después de la cotización. */}
+            {!porCotizar && (
+              <Seccion titulo="Pagos">
+                <CuentaPedido key={`${pedido.cuenta.pagado}-${pedido.cuenta.pagos.length}-${pedido.total_final}`} pedido={pedido} rol={usuario.rol} onHecho={alTerminar} />
+              </Seccion>
+            )}
           </div>
 
           <Seccion titulo="Historial (trazabilidad)">
