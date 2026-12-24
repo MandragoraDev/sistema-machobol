@@ -42,7 +42,12 @@ export default function TablaMaderas({ maderas, onEditar, incluirInactivas, onIn
             <tbody className="divide-y divide-stone-200">
               {maderas.map((m) => (
                 <tr key={m.id} className={m.activo ? '' : 'text-stone-400'}>
-                  <td className="py-3 pr-4 font-medium">{nombreMadera(m)}</td>
+                  <td className="py-3 pr-4 font-medium">
+                    {nombreMadera(m)}
+                    {m.material === 'ALUMINIO' && (
+                      <span className="ml-2 rounded bg-stone-100 px-1.5 py-0.5 text-xs font-normal text-stone-600">aluminio</span>
+                    )}
+                  </td>
                   <td className="py-3 pr-4 text-right tabular-nums">{formatearM2(m.stock_actual_m2)}</td>
                   <td className="py-3 pr-4 text-right tabular-nums">{formatearM2(m.stock_minimo_m2)}</td>
                   <td className="py-3 pr-4 text-right tabular-nums"><Precio valor={m.precios?.CORREDIZO} /></td>

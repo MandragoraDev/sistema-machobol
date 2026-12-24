@@ -40,7 +40,7 @@ async function actualizarParque(id, cambios) {
 /** Precios por m² de cada portón según la madera (solo maderas activas). */
 async function listarPreciosPorton() {
   const { rows } = await query(
-    `SELECT pp.producto_id, m.id AS madera_id, m.especie, m.espesor_pulg, pp.precio_m2
+    `SELECT pp.producto_id, m.id AS madera_id, m.especie, m.espesor_pulg, m.material, pp.precio_m2
      FROM precios_porton pp
      JOIN inventario_madera m ON m.id = pp.madera_id
      WHERE m.activo
@@ -89,7 +89,7 @@ async function preciosDeMadera(maderaId) {
   return Object.fromEntries(rows.map((r) => [r.tipo_porton, r.precio_m2]));
 }
 
-const COLUMNAS_DISENO = 'id, codigo, tipo_porton, nombre, descripcion, fotos';
+const COLUMNAS_DISENO = 'id, codigo, tipo_porton, nombre, descripcion, material, fotos';
 
 /** Diseños de portón que el bot muestra con foto antes de pedir las medidas (por tipo, en el orden en que se cargaron). */
 async function listarDisenosActivos() {

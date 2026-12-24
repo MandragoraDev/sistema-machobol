@@ -63,10 +63,10 @@ La migración `1793620807000_proteger-api-de-supabase` activa RLS en todas las t
 `authenticated`: la publishable key de Supabase no puede leer ni modificar nada. Solo el backend accede a los datos.
 
 La base tiene **contenido de prueba** para probar el sistema desplegado: usuarios `ventas.prueba@` y `taller.prueba@machobol.local`,
-la madera Tajibo con precios inventados, trocas de ingreso, clientes "Cliente demo · …" con pedidos pagados en distintas
-etapas y una cotización por WhatsApp sin pagar. Antes de operar con clientes reales, ejecuta una sola vez
-[docs/supabase/limpiar-datos-de-prueba.sql](docs/supabase/limpiar-datos-de-prueba.sql) en el SQL Editor: borra todo eso y
-conserva el catálogo y el Administrador.
+trocas de ingreso, clientes "Cliente demo · …" con pedidos pagados en distintas etapas y una cotización por WhatsApp sin
+pagar. Antes de operar con clientes reales, ejecuta una sola vez
+[docs/supabase/limpiar-datos-de-prueba.sql](docs/supabase/limpiar-datos-de-prueba.sql) en el SQL Editor: borra todo eso,
+desactiva el Cedro de ejemplo y conserva el catálogo, los materiales del dueño con sus precios y el Administrador.
 
 Edita `backend/.env`:
 
@@ -156,8 +156,11 @@ El bot **nunca cobra**. Responde consultas (ubicación, horario, formas de pago,
 los datos que el Admin edita en **Configuración**.
 
 **Portones (desde el 2026-12-22): el bot no da precios.** Arma una **solicitud de cotización**: diseño del catálogo (una
-tarjeta con foto por diseño, si hay diseños cargados para ese tipo), medidas referenciales, madera y accesorios (sin
-precios ni stock) y el lugar de la instalación (la ubicación de WhatsApp o la dirección escrita). La solicitud queda
+tarjeta con foto por diseño, si hay diseños cargados para ese tipo), medidas referenciales, material y accesorios (sin
+precios ni stock) y el lugar de la instalación (la ubicación de WhatsApp o la dirección escrita). **El diseño define el
+material:** con un diseño de aluminio no pregunta el material; con uno de madera ofrece solo maderas; con «Otro
+diseño», todos (si no caben en una lista de WhatsApp, primero pregunta «¿de madera o de aluminio?»). El aluminio se
+carga en **Inventario** como un material más (selector «Material»), con sus precios. La solicitud queda
 **Por cotizar** y el encargado recibe un aviso con un **precio sugerido interno** (la fórmula del
 [plan](PLAN_MACHOBOL.md#21-cotizador-paramétrico-regla-fija), con aritmética entera). La encargada de ventas la revisa en
 el panel y **envía la cotización con su precio**: el cliente recibe el precio, la proforma en PDF y los botones «Sí,

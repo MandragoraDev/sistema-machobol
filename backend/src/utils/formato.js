@@ -30,10 +30,14 @@ function formatearTelefono(waId) {
   return waId.startsWith('591') ? `+591 ${waId.slice(3)}` : `+${waId}`;
 }
 
-/** { especie: 'tajibo', espesor_pulg: '1.50' } → "Tajibo 1,5″" (con `pulgadas: ' pulg.'` para los PDF, que no tienen ″). */
-function nombreMadera({ especie, espesor_pulg }, { pulgadas = '″' } = {}) {
-  const espesor = String(Number(espesor_pulg)).replace('.', ',');
-  return `${especie.charAt(0).toUpperCase()}${especie.slice(1)} ${espesor}${pulgadas}`;
+/**
+ * { especie: 'tajibo', espesor_pulg: '1.50' } → "Tajibo 1,5″" (con `pulgadas: ' pulg.'` para los PDF, que no tienen ″).
+ * El aluminio va sin espesor ("Aluminio"): el espesor solo clasifica las maderas.
+ */
+function nombreMadera({ especie, espesor_pulg, material }, { pulgadas = '″' } = {}) {
+  const nombre = `${especie.charAt(0).toUpperCase()}${especie.slice(1)}`;
+  if (material === 'ALUMINIO') return nombre;
+  return `${nombre} ${String(Number(espesor_pulg)).replace('.', ',')}${pulgadas}`;
 }
 
 /** Enlace de Google Maps a un punto (la ubicación que el cliente envió por WhatsApp): se abre en el celular o en la PC. */

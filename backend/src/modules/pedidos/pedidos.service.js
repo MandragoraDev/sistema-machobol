@@ -53,9 +53,10 @@ function presentar(p) {
     madera: p.madera_id
       ? {
         id: p.madera_id,
-        nombre: nombreMadera({ especie: p.madera_especie, espesor_pulg: p.madera_espesor_pulg }),
+        nombre: nombreMadera({ especie: p.madera_especie, espesor_pulg: p.madera_espesor_pulg, material: p.madera_material }),
         especie: p.madera_especie,
         espesor_pulg: p.madera_espesor_pulg,
+        material: p.madera_material,
         requerida_m2: p.madera_requerida_m2,
       }
       : null,
@@ -129,6 +130,10 @@ async function crearSolicitudPorton(solicitud, { clienteId, canal }) {
     throw new AppError(400, `El diseño ${codigoDiseno} no está en el catálogo de portones ${porton.tipo_porton.toLowerCase()}s.`);
   }
   const cotizacion = await cotizadorService.cotizar(porton);
+  // El diseño define el material (2026-12-23): uno de aluminio no se hace en tajibo, ni uno de madera en aluminio.
+  if (diseno?.material && cotizacion.madera.material !== diseno.material) {
+    throw new AppError(400, `El diseño «${diseno.nombre}» es de ${diseno.material.toLowerCase()}: no se hace en ${cotizacion.madera.nombre}.`);
+  }
   return guardarCotizacion(
     {
       ...pedidoDePorton(cliente, cotizacion, observaciones),

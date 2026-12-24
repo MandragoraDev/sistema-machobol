@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 22 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama y cotización de portones por Ventas: secciones 12 a 21).
+**Fecha de corte:** 23 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material y la situación actual del inventario: secciones 12 a 23).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -864,7 +864,7 @@ Ventas. Conviene explicarlo en la metodología: el tiempo incluye la revisión h
 negocio.
 
 **Pendiente del negocio:**
-- Las fotos de los diseños de portón y las 2 o 3 maderas reales (se cargan cuando el dueño las envíe).
+- ~~Las fotos de los diseños de portón y las maderas reales~~: llegaron el 23 de diciembre (sección 22).
 - Probar el flujo con la encargada de ventas.
 
 **Cifras nuevas:**
@@ -885,3 +885,115 @@ negocio.
     una solicitud eso la cerraba. Se corrigieron los ejemplos (los de aceptar siempre nombran la cotización, la
     proforma, el precio o la reunión) y, si igual pasa al confirmar las medidas, cuenta como confirmación.
 - **Guía UAT:** 41 casos (UAT-07 a 09 actualizados; UAT-38 a 41 nuevos).
+
+## 22. Diseños de portón y material de cada diseño
+
+**Afecta a:** catálogo de productos, diseño del asistente, modelo de datos, inventario, proforma y casos UAT.
+
+**Qué envió el dueño** (23 de diciembre):
+- Fotos de **cinco diseños** de portón (provisionales: para el lanzamiento se tomarán fotos de mejor calidad):
+  - Batientes: «Rombo de madera» y «Vertical de aluminio».
+  - Corredizos: «Horizontal de madera con aluminio», «Horizontal de aluminio» y «Vertical de aluminio».
+- Una primera lista de **materiales**: aluminio, tajibo, tarara amarilla, tarara morada, mara y roble. El mismo día
+  la reemplazó la lista de maderas de la reunión sobre el inventario (sección 23).
+- También envió fotos de un portón **elevadizo de paneles**; por decisión del dueño, ese tipo queda fuera por ahora.
+
+**Regla nueva: el diseño define el material.**
+- Si el cliente elige un diseño de **aluminio**, el asistente no pregunta el material: ya queda elegido.
+- Si elige un diseño de **madera**, solo le ofrece las maderas.
+- Si elige «Otro diseño» (o no hay diseños cargados), le ofrece todos los materiales y pregunta «¿En qué material
+  quiere su portón?».
+- Si el cliente había nombrado antes un material que no corresponde al diseño, el asistente se lo vuelve a preguntar.
+- La API lo hace cumplir: una solicitud con un diseño de aluminio y una madera (o al revés) se rechaza.
+
+**Modelo de datos (migración 14, `1793620813000_materiales-y-disenos-de-portones`):**
+- Tipo nuevo `tipo_material` (`MADERA` o `ALUMINIO`; 9 tipos enumerados).
+- `inventario_madera.material`: el aluminio se lleva en el mismo inventario, en m², como un material más.
+- `disenos_porton.material`: el material del diseño (vacío = cualquiera).
+- Los cinco diseños con sus fotos, que se sirven desde el panel (`frontend/public/portones`).
+
+**Panel e inventario:** al crear o editar una madera, el Admin elige el **material** (Madera o Aluminio) y sus precios
+por m² (internos: forman el precio sugerido). En la tabla de stock el aluminio lleva la etiqueta «aluminio».
+
+**Nombres y proforma:**
+- El aluminio se nombra sin espesor («Aluminio», no «Aluminio 1″»): el espesor solo clasifica las maderas.
+- Al cliente, el asistente nombra cada material sin espesor, salvo que la misma especie tenga dos espesores.
+- La proforma de un portón de aluminio no dice «de madera»; la de uno de madera sigue nombrando la madera elegida.
+
+**Cifras nuevas:**
+- **Migraciones:** 14. **Diseños de portón:** 5.
+- **Pruebas del backend:** 239 en 22 suites (nuevas: el diseño define el material y el aluminio en el inventario).
+- **Pruebas del asistente:** 104 (5 nuevas del material del diseño).
+- **NLU:** sin cambios (no hizo falta reentrenar).
+- **Guía UAT:** 42 casos (UAT-42 nuevo).
+
+## 23. Situación actual del inventario de madera y maderas del negocio
+
+**Afecta a:** diagnóstico de la situación actual (planteamiento del problema), requisitos del inventario, catálogo de
+maderas, diseño del asistente y casos UAT.
+
+**Qué dijo el dueño** (reunión del 23 de diciembre), a la pregunta de cómo se registran los ingresos de madera y el
+consumo de la producción:
+- **No hay registro** de ninguno de los dos.
+- Compra una cantidad de madera y se va usando.
+- El personal le avisa cuando se está acabando.
+
+**Dónde va en el documento:** en el diagnóstico de la situación actual. Es el problema que resuelve el módulo de
+inventario, que ya estaba en el alcance (Sprint 2) y no cambia:
+
+| Hoy, sin el sistema | Con el sistema |
+|---|---|
+| La compra de madera no se registra | Cada compra se registra como un ingreso de troca (piezas × ancho en pulgadas × largo en pies), que el sistema convierte a m². Lo hace el Admin o el Taller |
+| El consumo no se registra | Cada portón descuenta su madera al iniciar la producción (área × factor de consumo × merma), en una transacción. La madera de un parque se registra con un ajuste, con su motivo |
+| No se sabe cuánta madera queda | Stock de cada madera en m², con todos sus movimientos (kardex) y el reporte de consumo de madera |
+| El personal avisa cuando se está acabando | Si una madera queda en su stock mínimo o por debajo, después de un pedido o de un ajuste, el sistema avisa al encargado por WhatsApp y el Dashboard la marca |
+
+Además, si al iniciar la producción de un portón falta madera, el pedido queda en «Revisión de stock», se avisa al
+encargado. Se reanuda al registrar la compra y pulsar «Iniciar producción» en la ficha del pedido.
+
+**Indicador I2 (quiebres de stock):** como no hay registros anteriores, el valor «antes» del indicador no puede salir
+de datos históricos. Conviene tomarlo de la entrevista con el dueño (por ejemplo, cuántas veces al mes se atrasó un
+trabajo por falta de madera) y decirlo así en la metodología. El valor «después» sale del sistema (sección 17).
+
+**Puesta en marcha del inventario:**
+1. **Inventario inicial:** el Taller cuenta la madera que hay y la registra como un ingreso de troca por cada madera.
+2. **Stock mínimo:** el Admin fija el de cada madera, según cuánto tarda en reponerla. Reemplaza el «se está
+   acabando» del personal.
+3. **Cada compra:** se registra como ingreso de troca el día que llega.
+4. **Parques:** la madera usada se registra con un ajuste. Su motivo dice para qué pedido fue.
+
+Si las compras no se registran, el sistema ve menos madera de la que hay, y los portones quedan en «Revisión de
+stock» hasta registrarlas. Es el control buscado, pero exige el hábito: va en el manual y en la capacitación del
+personal.
+
+**Maderas del negocio:**
+- **Portones (10):** tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y
+  roble. Además, el aluminio, para los diseños de aluminio (sección 22).
+- **Parques (6):** cuchi, paquio, tarara, tajibo, curupau y cuta.
+- **Cómo se cargan:** todas van en el mismo inventario, cada especie una vez. Las que sirven para los dos productos
+  (tajibo, paquio, curupau y cuta) comparten el stock.
+- **Qué se ofrece en portones:** el asistente ofrece solo las que tienen precio para portones. El cuchi, que es solo
+  para parques, se carga sin precios de portón.
+- **Cambio de lista:** reemplaza la primera lista (sección 22). Salen la mara y la tarara morada; entran la tarara
+  colorada y seis maderas más.
+
+**Cambios en el asistente:**
+- **Más de 10 opciones:** una lista de WhatsApp admite 10 opciones, y con «Otro diseño» son 11 (las 10 maderas y el
+  aluminio). Antes llegaban como texto numerado, y un número escrito por el cliente podía leerse como una medida.
+  - Ahora el asistente pregunta primero «¿Su portón corredizo lo quiere de madera o de aluminio?».
+  - Con **Madera**, lista solo las 10 maderas; con **Aluminio**, queda elegido.
+  - Con 10 opciones o menos, sigue siendo una sola lista.
+- **Nombres a medias:** si el cliente escribe solo «tarara» (o una especie que está en dos espesores), el asistente
+  pregunta cuál prefiere, con esas opciones. Antes respondía «No tenemos «tarara»».
+- **Tabla de búsqueda del NLU:** se agregaron moradillo, tarara amarilla, tarara colorada, cuta y aluminio. Entran en
+  vigor con el próximo reentrenamiento (sección 18). Mientras tanto, el asistente igual las reconoce cuando pregunta
+  la madera, porque compara con la base de datos.
+
+**Cambio en el backend:** el aviso «⚠️ Stock bajo» al encargado ahora sale también después de un ajuste que resta
+madera, por ejemplo la de un parque. Antes salía solo cuando un pedido descontaba madera.
+
+**Cifras nuevas:**
+- **Migraciones y endpoints:** sin cambios.
+- **Pruebas del backend:** 240 en 22 suites (nueva: el aviso de stock bajo tras un ajuste).
+- **Pruebas del asistente:** 110 (6 nuevas: material primero, nombres a medias y sus funciones).
+- **Guía UAT:** 43 casos (UAT-42 actualizado y UAT-43 nuevo: el aviso de stock bajo tras un ajuste).

@@ -21,7 +21,7 @@ async function cobros(desde, hasta) {
 async function pedidos(desde, hasta) {
   const { rows } = await query(
     `SELECT p.codigo, p.creado_en, c.nombre AS cliente, c.wa_id, pr.nombre AS producto, pr.tipo_porton, p.ancho_m, p.alto_m,
-            m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg,
+            m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg, m.material AS madera_material,
             e.codigo AS estado, e.nombre AS estado_nombre, p.total_exacto, p.total_final,
             COALESCE((SELECT sum(pg.monto) FROM pagos pg WHERE pg.pedido_id = p.id AND pg.anulado_en IS NULL), 0)::numeric(12,2)::text AS pagado
      FROM pedidos p
@@ -43,7 +43,7 @@ async function pedidos(desde, hasta) {
  */
 async function madera(desde, hasta) {
   const { rows } = await query(
-    `SELECT m.id, m.especie, m.espesor_pulg,
+    `SELECT m.id, m.especie, m.espesor_pulg, m.material,
             COALESCE(sum(-mv.cantidad_m2) FILTER (WHERE mv.tipo = 'SALIDA'), 0)::numeric(12,4)::text AS salidas_m2,
             count(DISTINCT mv.pedido_id) FILTER (WHERE mv.tipo = 'SALIDA')::int AS pedidos,
             COALESCE(sum(-mv.cantidad_m2) FILTER (WHERE mv.tipo = 'AJUSTE'), 0)::numeric(12,4)::text AS ajustes_m2

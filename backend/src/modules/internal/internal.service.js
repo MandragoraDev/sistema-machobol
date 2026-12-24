@@ -67,12 +67,31 @@ async function cotizarParque({ wa_id, parque }) {
 }
 
 /**
- * Maderas que el bot puede ofrecer para ese tipo de portón: solo su nombre. Ni el precio por m² (el precio lo envía
- * Ventas) ni si alcanza el stock (es información interna: si falta madera, se avisa al encargado al iniciar la producción).
+ * Materiales que el bot puede ofrecer para ese tipo de portón: su nombre y si es madera o aluminio. Ni el precio por m²
+ * (el precio lo envía Ventas) ni si alcanza el stock (es información interna: si falta material, se avisa al encargado
+ * al iniciar la producción). Con un diseño del catálogo, solo los de su material: un diseño de aluminio se hace en
+ * aluminio (2026-12-23); con «Otro diseño», todos. El nombre lleva el espesor solo si la especie se repite: "Tajibo",
+ * pero "Cedro 1″" y "Cedro 2″".
  */
-async function maderas({ tipo_porton }) {
-  const disponibles = await cotizadorService.maderasDisponibles({ tipo_porton });
-  return disponibles.map(({ id, nombre, especie, espesor_pulg }) => ({ id, nombre, especie, espesor_pulg }));
+async function maderas({ tipo_porton, diseno }) {
+  let material = null;
+  if (diseno) {
+    const elegido = await catalogoRepository.disenoActivo(diseno, tipo_porton);
+    if (!elegido) {
+      throw new AppError(404, `El diseño ${diseno} no está en el catálogo de portones ${tipo_porton.toLowerCase()}s.`);
+    }
+    material = elegido.material;
+  }
+  const disponibles = await cotizadorService.maderasDisponibles({ tipo_porton, material });
+  const veces = new Map();
+  for (const { especie } of disponibles) veces.set(especie.toLowerCase(), (veces.get(especie.toLowerCase()) ?? 0) + 1);
+  return disponibles.map(({ id, nombre, especie, espesor_pulg, material: delMaterial }) => ({
+    id,
+    nombre: veces.get(especie.toLowerCase()) > 1 ? nombre : `${especie.charAt(0).toUpperCase()}${especie.slice(1)}`,
+    especie,
+    espesor_pulg,
+    material: delMaterial,
+  }));
 }
 
 /** Datos del negocio que responde el bot (ubicación, horarios, formas de pago…). El número del encargado no sale. */

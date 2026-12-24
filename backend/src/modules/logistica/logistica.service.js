@@ -41,7 +41,7 @@ async function tablero() {
       porton: {
         producto: p.producto,
         tipo_porton: p.tipo_porton,
-        madera: p.madera_especie ? nombreMadera({ especie: p.madera_especie, espesor_pulg: p.madera_espesor_pulg }) : null,
+        madera: p.madera_especie ? nombreMadera({ especie: p.madera_especie, espesor_pulg: p.madera_espesor_pulg, material: p.madera_material }) : null,
         ancho_m: p.ancho_m,
         alto_m: p.alto_m,
       },

@@ -167,7 +167,12 @@ total_final    = precio final acordado        (nace igual a total_exacto; el Adm
 - **Consumo por pedido:** `madera_requerida_m2 = área_portón × factor_consumo × (1 + merma)`, configurable por producto.
   Valores confirmados: factor **1** (1 m² de portón consume 1 m² de madera) y merma **10 %**. Ejemplo: un portón de 8.80 m² descuenta 9.68 m².
 - **Defensa en profundidad:** `CHECK (stock_actual_m2 >= 0)` en la tabla, además de la validación en el servicio.
-- **Alerta:** si después de un movimiento `stock_actual_m2 <= stock_minimo_m2`, se marca en el Dashboard.
+- **Alerta:** si después de un movimiento `stock_actual_m2 <= stock_minimo_m2`, se marca en el Dashboard. Si fue una
+  salida por pedido o un ajuste que restó, además se avisa al encargado por WhatsApp (`STOCK_BAJO`).
+- **Situación actual del negocio (reunión del 2026-12-23):** no registra los ingresos de madera ni el consumo de la
+  producción. Compra una cantidad, se va usando y el personal avisa cuando se está acabando. El inventario reemplaza
+  ese aviso con el stock mínimo. Para ponerlo en marcha: inventario inicial (conteo registrado como troca), stock mínimo
+  por madera, cada compra como troca y la madera de los parques con un ajuste.
 
 ### 2.3 Transacción ACID al iniciar la producción
 
@@ -262,12 +267,12 @@ Cada regla de integridad tiene un nombre (`ck_*`, `uq_*`, `ux_*`), así la API p
 | `productos` | Catálogo | `categoria_id` FK, `codigo` UNIQUE NULL (parques: `MINI_KINDER`…), `nombre`, `linea` (gama del parque), `descripcion`, `tipo_porton` ENUM(`CORREDIZO`,`BATIENTE`) NULL, `modo_precio` ENUM(`POR_M2`,`FIJO`), `precio_fijo`, `fotos` TEXT[], `factor_consumo`, `merma_pct` |
 | `precios_porton` | Precio por m² según portón y madera (desde 2026-11-06) | PK(`producto_id`, `madera_id`), `precio_m2` |
 | `accesorios` | Accesorios y recargos | `codigo` UNIQUE, `nombre`, `tipo_adicional` ENUM(`ACCESORIO`,`RECARGO`), `precio`, `tipo_porton_compatible` NULL |
-| `inventario_madera` | Stock por tipo de madera | `especie`, `espesor_pulg`, `stock_actual_m2` NUMERIC(12,4) CHECK ≥ 0, `stock_minimo_m2` |
+| `inventario_madera` | Stock por tipo de madera (y del aluminio, desde el 2026-12-23) | `especie`, `espesor_pulg`, `material` (`MADERA` o `ALUMINIO`), `stock_actual_m2` NUMERIC(12,4) CHECK ≥ 0, `stock_minimo_m2` |
 | `movimientos_inventario` | Kardex | `madera_id` FK, `tipo` ENUM(`INGRESO`,`SALIDA`,`AJUSTE`), `cantidad_m2`, `piezas`, `ancho_pulg`, `largo_pies`, `stock_resultante_m2`, `pedido_id` FK NULL, `usuario_id` FK NULL, `motivo` |
 | `estados_pedido` | Catálogo de estados | `codigo` UNIQUE, `nombre` |
 | `fases_produccion` | Fases 1–11 | `orden` UNIQUE CHECK 1–11, `nombre`, `descripcion` |
 | `pedidos` | Cotización → pedido | `codigo` UNIQUE (`MCH-AAAA-NNNN`), `cliente_id`, `producto_id`, `alto_m`, `ancho_m`, `area_m2`, `precio_m2_aplicado`, `subtotal_base`, `total_adicionales`, `total_exacto` (referencial; en un portón por WhatsApp, el precio sugerido interno), `total_final` (acordado), `madera_id`, `madera_requerida_m2`, `estado_id`, `fase_actual_id` NULL, `canal` ENUM(`WHATSAPP`,`PANEL`), `creado_por` NULL, `fuera_ciudad` (ya no lo pregunta el bot), `fecha_reunion`, `preferencia_reunion`, `fecha_instalacion`; desde el 2026-12-22: `diseno_id` NULL, `direccion_instalacion`, `ubicacion_lat`/`ubicacion_lng`, `precio_cotizado`, `nota_cotizacion`, `cotizado_por`, `cotizado_en` |
-| `disenos_porton` | Diseños de portón que muestra el bot, con fotos (2026-12-22; vacío hasta que lleguen las fotos) | `codigo` UNIQUE, `tipo_porton`, `nombre`, `descripcion`, `fotos` TEXT[], `activo` |
+| `disenos_porton` | Diseños de portón que muestra el bot, con fotos (2026-12-22; los 5 primeros, el 2026-12-23) | `codigo` UNIQUE, `tipo_porton`, `nombre`, `descripcion`, `material` (NULL = cualquiera), `fotos` TEXT[], `activo` |
 | `pedido_accesorios` | Accesorios del pedido | PK(`pedido_id`,`accesorio_id`), `precio_aplicado` |
 | `historial_pedido` | Trazabilidad inmutable (Sprint 5; reemplazó a `historial_fases`) | `pedido_id`, `estado_anterior_id`, `estado_nuevo_id`, `fase_anterior_id`, `fase_nueva_id`, `total_anterior`, `total_nuevo` (precio acordado, Sprint 6), `usuario_id`, `motivo`, `creado_en` |
 | `pagos` | Pagos registrados a mano (Sprint 6; reemplazó a `pagos_qr`) | `pedido_id` FK, `monto`, `metodo` ENUM(`QR`,`EFECTIVO`,`TRANSFERENCIA`,`CHEQUE`), `referencia`, `registrado_por`, `anulado_en`, `anulado_por`, `motivo_anulacion` (no se borran: se anulan) |
@@ -821,8 +826,34 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     ejemplos, y al confirmar las medidas eso cuenta como confirmación (`extract_medidas_confirmadas`).
   - **Pruebas:** 237 del backend en 22 suites (`cotizacion-porton.test.js` nueva) y 99 del asistente (32 de la solicitud
     de portón). Guía UAT: 41 casos (UAT-07 a 09 actualizados; UAT-38 a 41 nuevos).
-  - **Pendiente del negocio:** fotos de los diseños de portón y las 2 o 3 maderas reales (se cargan en
-    `disenos_porton` y en Inventario cuando lleguen), y probar el flujo con la encargada de ventas.
+  - **Diseños y materiales (2026-12-23):** llegaron las fotos de cinco diseños y la lista de materiales del dueño
+    (aluminio, tajibo, tarara amarilla, tarara morada, mara y roble).
+    - Migración 14 (`1793620813000_materiales-y-disenos-de-portones`): `material` (`MADERA` o `ALUMINIO`) en
+      `inventario_madera` y en `disenos_porton`, y los cinco diseños con sus fotos (`frontend/public/portones`).
+    - Batientes: «Rombo de madera» y «Vertical de aluminio». Corredizos: «Horizontal de madera con aluminio»,
+      «Horizontal de aluminio» y «Vertical de aluminio». El «elevadizo de paneles» queda fuera por ahora.
+    - **El diseño define el material:** con un diseño de aluminio el bot no pregunta el material; con uno de madera
+      ofrece solo maderas; con «Otro diseño», todos («¿En qué material…?»). La API lo valida (400 si no coincide).
+    - El aluminio se carga en Inventario como un material más (selector «Material»), con sus precios por m²; se nombra
+      sin espesor («Aluminio») y la proforma dice «de aluminio». Al bot, el espesor solo se le muestra si la especie
+      se repite.
+    - Pruebas: 239 del backend y 104 del asistente; guía UAT: 42 casos (UAT-42 nuevo). Sin cambios en el NLU: no hace
+      falta reentrenar.
+  - **Inventario y maderas del negocio (2026-12-23, otra reunión):** el negocio no registra ingresos ni consumos de
+    madera (ver §2.2). Maderas de portón (10): tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari,
+    verdolago, cuta, moradillo y roble, más el aluminio. Maderas de parque (6): cuchi, paquio, tarara, tajibo, curupau
+    y cuta. Reemplaza la lista anterior (salen la mara y la tarara morada).
+    - Con «Otro diseño» son 11 opciones y una lista de WhatsApp admite 10: el bot pregunta primero «¿… de madera o de
+      aluminio?» y, con «Madera», lista las maderas. Con 10 opciones o menos, una sola lista.
+    - «Tarara» a secas (o una especie en dos espesores): el bot pregunta cuál, con esas opciones, en vez de «No tenemos».
+    - El aviso `STOCK_BAJO` sale también tras un ajuste que resta (p. ej. la madera de un parque).
+    - Tabla de búsqueda del NLU: moradillo, tarara amarilla, tarara colorada, cuta y aluminio (en vigor con el próximo
+      reentrenamiento).
+    - Pruebas: 240 del backend y 110 del asistente; guía UAT: 43 casos (UAT-42 actualizado, UAT-43 nuevo).
+  - **Pendiente del negocio:** cargar en Inventario las maderas y el aluminio con sus precios por m² de portón
+    (sugeridos, internos; las de solo parque, sin precios), el conteo inicial y el stock mínimo de cada una; desactivar
+    el Cedro de ejemplo; confirmar si la «tarara» de los parques es la amarilla, la colorada o las dos; y probar el
+    flujo con la encargada de ventas.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
@@ -879,7 +910,7 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | **Moneda** | Todo el sistema opera solo en bolivianos (Bs), sin tipo de cambio. | Todos los montos; `pagos_qr.monto` |
 | **Precios** | Cedro 1″: corredizo 2,470 Bs/m², batiente 2,500 Bs/m²; motor corredizo 1,740; motor batiente 2,088; puerta de ingreso 696. Cada madera tiene su propio precio por m², que fija el Admin. | Seed de `precios_porton` y `accesorios`; panel de Inventario |
 | **Redondeo** | ~~Al múltiplo de 100 Bs~~. **Eliminado el 2026-11-06: se cobra el monto exacto**, con centavos. | Cotizador; migración `1793620805000` |
-| **Madera** | El cliente elige la madera; el bot ofrece las que tienen precio para ese portón. **Desde el 2026-12-22:** solo sus nombres, sin precio ni stock (el stock es información interna). | `precios_porton` + `GET /api/internal/maderas` |
+| **Madera** | El cliente elige la madera; el bot ofrece las que tienen precio para ese portón. **Desde el 2026-12-22:** solo sus nombres, sin precio ni stock (el stock es información interna). **Desde el 2026-12-23:** el diseño define el material (uno de aluminio no pregunta el material; uno de madera ofrece solo maderas). Maderas de portón del dueño: tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y roble, más el aluminio; de parque: cuchi, paquio, tarara, tajibo, curupau y cuta (sin precio de portón no se ofrecen en el bot). Con más de 10 opciones, el bot pregunta primero el material. | `precios_porton` + `GET /api/internal/maderas?diseno=…`; migración 14 |
 | **Fases** | Las 11 fases de §2.4 son definitivas. | Seed de `fases_produccion` |
 | **Consumo de madera** | 1 m² de portón consume 1 m² de madera, más un 10 % de merma. | `productos.factor_consumo = 1`, `merma_pct = 10` |
 | **Troca** | m² = ancho (pulg) × largo (pies); el espesor solo clasifica la madera. | Ingreso de inventario (Sprint 2) |

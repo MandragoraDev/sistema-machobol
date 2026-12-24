@@ -662,7 +662,8 @@ nlu:
       - ingreso peatonal
 
   # Maderas comunes en Bolivia: ayudan a DIET a reconocer la entidad. Las que se ofrecen salen de la base de datos,
-  # y las acciones reconocen también las que no estén en esta lista.
+  # y las acciones reconocen también las que no estén en esta lista. Incluye las que usa el negocio (reunión del
+  # 2026-12-23) y el aluminio, que el bot pregunta junto con las maderas.
   - lookup: tipo_madera
     examples: |
       - cedro
@@ -683,7 +684,12 @@ nlu:
       - yesquero
       - sirari
       - morado
+      - moradillo
       - tarara
+      - tarara amarilla
+      - tarara colorada
+      - cuta
+      - aluminio
       - quebracho
       - cambará
       - serebó

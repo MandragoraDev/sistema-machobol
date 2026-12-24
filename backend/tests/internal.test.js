@@ -148,8 +148,11 @@ describeConBD('API interna para Rasa', () => {
     );
     const { body: catalogo } = await interna('get', '/catalogo');
     expect(catalogo.disenos).toEqual([
-      { codigo: 'CORREDIZO_CLASICO', tipo_porton: 'CORREDIZO', nombre: 'Clásico', descripcion: null, fotos: [`${env.urlPublica}/portones/corredizo-clasico-1.jpg`] },
-      { codigo: 'BATIENTE_COLONIAL', tipo_porton: 'BATIENTE', nombre: 'Colonial', descripcion: null, fotos: [] },
+      {
+        codigo: 'CORREDIZO_CLASICO', tipo_porton: 'CORREDIZO', nombre: 'Clásico', descripcion: null, material: null,
+        fotos: [`${env.urlPublica}/portones/corredizo-clasico-1.jpg`],
+      },
+      { codigo: 'BATIENTE_COLONIAL', tipo_porton: 'BATIENTE', nombre: 'Colonial', descripcion: null, material: null, fotos: [] },
     ]);
 
     const res = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'corredizo_clasico' });
@@ -210,15 +213,52 @@ describeConBD('API interna para Rasa', () => {
   it('GET /maderas ofrece solo los nombres de las maderas del tipo de portón: ni precios ni stock', async () => {
     await fijarStockCedro(0);
     const tajibo = await crearMaderaConPrecios({ especie: 'tajibo', espesor: 30, stock: 659.4877, precios: { CORREDIZO: 2900 } });
+    const tajiboGrueso = await crearMaderaConPrecios({ especie: 'tajibo', espesor: 40, precios: { CORREDIZO: 3100 } });
 
     const res = await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO', ancho_m: 4, alto_m: 2.2 });
     expect(res.status).toBe(200);
-    expect(res.body.map((m) => [m.id, m.nombre])).toEqual([[SOLICITUD.madera_id, 'Cedro 1″'], [tajibo, 'Tajibo 30″']]);
+    // El espesor solo se nombra si la especie se repite.
+    expect(res.body.map((m) => [m.id, m.nombre])).toEqual([
+      [SOLICITUD.madera_id, 'Cedro'], [tajibo, 'Tajibo 30″'], [tajiboGrueso, 'Tajibo 40″'],
+    ]);
     // El precio lo envía Ventas y el stock es información interna (aunque el Cedro esté agotado, se ofrece igual).
     for (const madera of res.body) {
-      expect(Object.keys(madera).sort()).toEqual(['especie', 'espesor_pulg', 'id', 'nombre']);
+      expect(Object.keys(madera).sort()).toEqual(['especie', 'espesor_pulg', 'id', 'material', 'nombre']);
     }
     expect((await interna('get', '/maderas').query({ tipo_porton: 'LEVADIZO' })).status).toBe(400);
+    await db.query('DELETE FROM precios_porton WHERE madera_id IN ($1, $2)', [tajibo, tajiboGrueso]);
+  });
+
+  it('el diseño define el material: uno de aluminio solo se hace en aluminio y uno de madera, en madera', async () => {
+    const aluminio = await crearMaderaConPrecios({ especie: 'Aluminio', material: 'ALUMINIO', precios: { CORREDIZO: 3500 } });
+    await db.query(
+      `INSERT INTO disenos_porton (codigo, tipo_porton, nombre, material) VALUES
+         ('CORREDIZO_ALU', 'CORREDIZO', 'Vertical de aluminio', 'ALUMINIO'),
+         ('CORREDIZO_RUSTICO', 'CORREDIZO', 'Rústico', 'MADERA')`,
+    );
+    const materiales = async (diseno) => (await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO', diseno })).body;
+
+    expect(await materiales('CORREDIZO_ALU')).toEqual([
+      { id: aluminio, nombre: 'Aluminio', especie: 'Aluminio', espesor_pulg: '1.00', material: 'ALUMINIO' },
+    ]);
+    expect((await materiales('corredizo_rustico')).map((m) => m.nombre)).toEqual(['Cedro']);
+    expect((await materiales(undefined)).map((m) => m.nombre)).toEqual(['Aluminio', 'Cedro']); // «Otro diseño»
+    expect((await interna('get', '/maderas').query({ tipo_porton: 'BATIENTE', diseno: 'CORREDIZO_ALU' })).status).toBe(404);
+
+    // La solicitud también lo exige: el diseño de aluminio no se hace en cedro.
+    const enCedro = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'CORREDIZO_ALU' });
+    expect(enCedro.status).toBe(400);
+    expect(enCedro.body.error).toBe('El diseño «Vertical de aluminio» es de aluminio: no se hace en Cedro 1″.');
+    const enAluminio = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'CORREDIZO_ALU', madera_id: aluminio });
+    expect(enAluminio.status).toBe(201);
+    await esperarPendientes();
+
+    // El aluminio va sin espesor en el pedido y en la proforma no dice «de madera».
+    const { body: pedido } = await request(app)
+      .get(`/api/pedidos/${enAluminio.body.codigo}`)
+      .set('Authorization', `Bearer ${await tokenAdmin()}`);
+    expect(pedido.madera).toMatchObject({ nombre: 'Aluminio', material: 'ALUMINIO' });
+    await db.query('DELETE FROM precios_porton WHERE madera_id = $1', [aluminio]);
   });
 
   it('GET /negocio devuelve los datos que responde el bot, sin el número del encargado', async () => {

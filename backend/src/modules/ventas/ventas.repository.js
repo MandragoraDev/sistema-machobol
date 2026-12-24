@@ -46,7 +46,7 @@ async function contadores() {
 /** Datos de la madera después de un descuento, para avisar si quedó por debajo del mínimo. */
 async function madera(client, id) {
   const { rows } = await client.query(
-    'SELECT id, especie, espesor_pulg, stock_actual_m2, stock_minimo_m2 FROM inventario_madera WHERE id = $1',
+    'SELECT id, especie, espesor_pulg, material, stock_actual_m2, stock_minimo_m2 FROM inventario_madera WHERE id = $1',
     [id],
   );
   return rows[0] || null;

@@ -67,11 +67,14 @@ async function idCedro() {
   return madera.id;
 }
 
-/** Crea una madera con stock y sus precios por m² para cada tipo de portón ({ CORREDIZO: 2900, BATIENTE: null }). */
-async function crearMaderaConPrecios({ especie, espesor = 1, stock = 0, precios = {} }) {
+/**
+ * Crea una madera (o el aluminio, con material 'ALUMINIO') con stock y sus precios por m² para cada tipo de portón
+ * ({ CORREDIZO: 2900, BATIENTE: null }).
+ */
+async function crearMaderaConPrecios({ especie, espesor = 1, stock = 0, precios = {}, material = 'MADERA' }) {
   const { rows: [madera] } = await db.query(
-    'INSERT INTO inventario_madera (especie, espesor_pulg, stock_actual_m2) VALUES ($1, $2, $3) RETURNING id',
-    [especie, espesor, stock],
+    'INSERT INTO inventario_madera (especie, espesor_pulg, stock_actual_m2, material) VALUES ($1, $2, $3, $4) RETURNING id',
+    [especie, espesor, stock, material],
   );
   for (const [tipo, precio] of Object.entries(precios)) {
     if (precio === null) continue;

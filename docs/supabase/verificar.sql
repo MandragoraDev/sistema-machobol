@@ -21,9 +21,9 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          CROSS JOIN LATERAL aclexplode(c.relacl) a
          WHERE n.nspname = 'public' AND c.relkind = 'r'
            AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated')))),
-    (4, 'Migraciones registradas', 13,
+    (4, 'Migraciones registradas', 14,
         (SELECT count(*) FROM public.pgmigrations)),
-    (5, 'Tipos enumerados', 8,
+    (5, 'Tipos enumerados', 9,
         (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
          WHERE n.nspname = 'public' AND t.typtype = 'e')),
     (6, 'Funciones de los triggers', 4,
@@ -42,7 +42,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
     (14, 'Fases de producción',        11, (SELECT count(*) FROM public.fases_produccion)),
     (15, 'Datos del negocio',           1, (SELECT count(*) FROM public.configuracion_negocio)),
     (16, 'Usuarios (0 hasta crear el Admin con db:seed)', 0, (SELECT count(*) FROM public.usuarios)),
-    (17, 'Diseños de portón (0 hasta cargar las fotos de los portones)', 0, (SELECT count(*) FROM public.disenos_porton))
+    (17, 'Diseños de portón (2 batientes y 3 corredizos)', 5, (SELECT count(*) FROM public.disenos_porton))
 )
 SELECT comprobacion AS "Comprobación",
        esperado     AS "Esperado",

@@ -15,7 +15,7 @@ async function productoPorTipo(tipoPorton) {
 /** La madera y su precio por m² para ese producto (precio_m2 es null si el Admin no lo definió). */
 async function maderaConPrecio(productoId, maderaId) {
   const { rows } = await query(
-    `SELECT m.id, m.especie, m.espesor_pulg, m.stock_actual_m2, m.activo, pp.precio_m2
+    `SELECT m.id, m.especie, m.espesor_pulg, m.material, m.stock_actual_m2, m.activo, pp.precio_m2
      FROM inventario_madera m
      LEFT JOIN precios_porton pp ON pp.madera_id = m.id AND pp.producto_id = $1
      WHERE m.id = $2`,
@@ -24,15 +24,18 @@ async function maderaConPrecio(productoId, maderaId) {
   return rows[0] || null;
 }
 
-/** Maderas activas que tienen precio para ese producto: las que se le ofrecen al cliente. */
-async function maderasConPrecio(productoId) {
+/**
+ * Maderas activas que tienen precio para ese producto: las que se le ofrecen al cliente. Con `material` ('MADERA' o
+ * 'ALUMINIO'), solo las de ese material (el que pide el diseño elegido).
+ */
+async function maderasConPrecio(productoId, material = null) {
   const { rows } = await query(
-    `SELECT m.id, m.especie, m.espesor_pulg, m.stock_actual_m2, pp.precio_m2
+    `SELECT m.id, m.especie, m.espesor_pulg, m.material, m.stock_actual_m2, pp.precio_m2
      FROM precios_porton pp
      JOIN inventario_madera m ON m.id = pp.madera_id
-     WHERE pp.producto_id = $1 AND m.activo
+     WHERE pp.producto_id = $1 AND m.activo AND ($2::tipo_material IS NULL OR m.material = $2)
      ORDER BY m.especie, m.espesor_pulg`,
-    [productoId],
+    [productoId, material],
   );
   return rows;
 }

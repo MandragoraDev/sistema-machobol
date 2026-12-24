@@ -143,7 +143,7 @@ def mensaje_solicitud(
         f"• {porton} de {formatear_metros(ancho)} m × {formatear_metros(alto)} m (medidas referenciales)",
     ]
     if madera:
-        lineas.append(f"• Madera: {madera}")
+        lineas.append(f"• Material: {madera}")
     lineas.append(f"• Con {' y '.join(accesorios)}" if accesorios else "• Sin accesorios")
     lineas.append(f"• Instalación: {describir_lugar(ubicacion)}")
     lineas.append(

@@ -13,7 +13,7 @@ from rasa_sdk.types import DomainDict
 
 from . import backend, no_entendidos, parques, portones
 from .formato import formatear_bs, formatear_fecha, formatear_metros
-from .maderas import buscar_madera
+from .maderas import buscar_madera, material_nombrado, nombre_material, parecidas, por_material
 from .negocio import consulta_previa, describir_pedido, describir_pedidos, mensaje_asesor, responder
 from .medidas import (
     MEDIDA_MAXIMA,
@@ -50,6 +50,9 @@ FAMILIAS_ACCESORIO = {
 BOTON_NINGUNO = {"title": "Ninguno", "payload": "/negar"}
 # Con 4 opciones, WhatsApp las muestra como lista: "Motor", "Puerta de ingreso", "Motor y puerta" y "Ninguno".
 BOTON_AMBOS = {"title": "Motor y puerta", "payload": '/agregar_accesorio{"accesorio": "ambos"}'}
+# Filas de una lista de WhatsApp (MAX_FILAS_LISTA en backend/src/modules/whatsapp/whatsapp.mensajes.js): con más
+# opciones llegan como texto, sin botones.
+MAX_OPCIONES_LISTA = 10
 # "Ambos", "los dos", "todo": el cliente quiere los dos accesorios.
 AMBOS = r"\b(ambos|ambas|los dos|las dos|todos|todo eso|motor y puerta)\b"
 # "¿Dónde están?", "mándeme su ubicación": pregunta por la del negocio, no envía la suya.
@@ -177,7 +180,9 @@ def _detalle_producto(producto: Dict[Text, Any]) -> Text:
     if producto["modo_precio"] == "FIJO":
         return f"{formatear_bs(producto['precio_fijo'])} Bs"
     maderas = [m["madera"] for m in producto.get("maderas", [])]
-    return f"a medida, en {' o '.join(maderas)}" if maderas else "a medida"
+    if not maderas:
+        return "a medida"
+    return f"a medida, en {', '.join(maderas[:-1])} o {maderas[-1]}" if len(maderas) > 1 else f"a medida, en {maderas[0]}"
 
 
 def _payload_accesorio(familia: Text) -> Text:
@@ -188,14 +193,45 @@ def _payload_madera(madera: Dict[Text, Any]) -> Text:
     return "/elegir_madera" + json.dumps({"tipo_madera": madera["nombre"]})
 
 
-async def _maderas_para(tipo: Optional[Text]) -> List[Dict[Text, Any]]:
-    """Maderas con precio para el tipo de portón; si aún no se sabe el tipo, las de cualquier tipo."""
-    tipos = [tipo] if tipo else ["corredizo", "batiente"]
+def _boton_material(material: Text, opciones: List[Dict[Text, Any]]) -> Dict[Text, Text]:
+    """Botón de un material: con una sola opción (el aluminio) la elige; con varias, el bot pregunta cuál."""
+    if len(opciones) == 1:
+        return {"title": opciones[0]["nombre"], "payload": _payload_madera(opciones[0])}
+    return {"title": nombre_material(material), "payload": "/elegir_madera" + json.dumps({"tipo_madera": nombre_material(material)})}
+
+
+def _textos_madera(tracker: Tracker) -> List[Any]:
+    """Lo que dijo el cliente sobre la madera en su último mensaje: la entidad tipo_madera y el texto completo."""
+    entidades = [e.get("value") for e in tracker.latest_message.get("entities", []) if e.get("entity") == "tipo_madera"]
+    return [*entidades, tracker.latest_message.get("text")]
+
+
+def _material_elegido(tracker: Tracker, materiales: List[Text]) -> Optional[Text]:
+    """El material que eligió el cliente sin nombrar una opción: el botón «Madera» o "de madera" en su mensaje."""
+    return next(filter(None, (material_nombrado(t, materiales) for t in _textos_madera(tracker))), None)
+
+
+def _parecidas_nombradas(tracker: Tracker, maderas: List[Dict[Text, Any]]) -> List[Dict[Text, Any]]:
+    """Las opciones que el cliente nombró a medias ("tarara": amarilla y colorada), si son varias."""
+    return next(filter(None, (parecidas(t, maderas) for t in _textos_madera(tracker))), [])
+
+
+async def _maderas_para(tipo: Optional[Text], diseno: Optional[Text] = None) -> List[Dict[Text, Any]]:
+    """Maderas (y aluminio) con precio para el tipo de portón y, si eligió un diseño del catálogo, solo las de su
+    material. Si aún no se sabe el tipo, las de cualquier tipo."""
+    if tipo:
+        return await backend.maderas_disponibles(tipo, diseno)
     maderas: Dict[Any, Dict[Text, Any]] = {}
-    for t in tipos:
+    for t in ["corredizo", "batiente"]:
         for madera in await backend.maderas_disponibles(t):
             maderas.setdefault(madera["id"], madera)
     return list(maderas.values())
+
+
+def _diseno_elegido(tracker: Tracker) -> Optional[Text]:
+    """El código del diseño del catálogo que eligió el cliente; None si no eligió o pidió «Otro diseño»."""
+    diseno = tracker.get_slot("diseno")
+    return diseno if isinstance(diseno, str) and diseno.strip() and diseno.upper() != portones.OTRO_DISENO else None
 
 
 def _mensaje_cotizacion_parque(pedido: Dict[Text, Any]) -> Text:
@@ -496,25 +532,51 @@ class ActionPreguntarConfirmacionMedidas(Action):
 
 
 class ActionPreguntarMadera(Action):
-    """Ofrece las maderas que hay en la base de datos para ese portón. Sin precios (los envía Ventas) ni stock (es
-    información interna: si falta madera, el pedido queda en revisión de stock y se avisa solo al encargado)."""
+    """Ofrece las maderas que hay en la base de datos para ese portón; con un diseño del catálogo, solo las de su
+    material. Sin precios (los envía Ventas) ni stock (es información interna: si falta madera, el pedido queda en
+    revisión de stock y se avisa solo al encargado). Si hay varios materiales y no caben en una lista de WhatsApp
+    (con «Otro diseño»: 10 maderas y el aluminio), pregunta primero el material."""
 
     def name(self) -> Text:
         return "action_ask_tipo_madera"
 
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
         tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
+        diseno = _diseno_elegido(tracker)
         try:
-            maderas = await backend.maderas_disponibles(tipo)
+            maderas = await backend.maderas_disponibles(tipo, diseno)
         except backend.ErrorBackend:
             logger.exception("No se pudieron leer las maderas")
             dispatcher.utter_message(response="utter_error_backend")
             return []
         if not maderas:
-            dispatcher.utter_message(text=f"Por ahora no tengo maderas para portones {tipo}s. Un asesor le escribirá en breve.")
+            para = "ese diseño" if diseno else f"portones {tipo}s"
+            dispatcher.utter_message(text=f"Por ahora no tengo materiales para {para}. Un asesor le escribirá en breve.")
             return []
+        grupos = por_material(maderas)
+        material = _material_elegido(tracker, list(grupos)) if len(grupos) > 1 else None
+        if material:
+            maderas = grupos[material]
+        nombradas = _parecidas_nombradas(tracker, maderas)
+        if nombradas:
+            nombres = [m["nombre"] for m in nombradas]
+            dispatcher.utter_message(
+                text=f"Tenemos {', '.join(nombres[:-1])} y {nombres[-1]}. ¿Cuál prefiere?",
+                buttons=[{"title": m["nombre"], "payload": _payload_madera(m)} for m in nombradas],
+            )
+            return []
+        if not material and len(grupos) > 1 and len(maderas) > MAX_OPCIONES_LISTA:
+            # No caben en una lista de WhatsApp: primero el material y, con «Madera», la lista de maderas.
+            materiales = " o ".join(f"de {nombre_material(m).lower()}" for m in grupos)
+            dispatcher.utter_message(
+                text=f"¿Su portón {tipo} lo quiere {materiales}?",
+                buttons=[_boton_material(m, opciones) for m, opciones in grupos.items()],
+            )
+            return []
+        # Con aluminio entre las opciones (sin diseño o con «Otro diseño»), la pregunta es por el material.
+        solo_madera = all(m.get("material", "MADERA") == "MADERA" for m in maderas)
         dispatcher.utter_message(
-            text=f"¿En qué madera quiere su portón {tipo}?",
+            text=f"¿En qué {'madera' if solo_madera else 'material'} quiere su portón {tipo}?",
             buttons=[{"title": m["nombre"], "payload": _payload_madera(m)} for m in maderas],
         )
         return []
@@ -648,9 +710,28 @@ class ValidarFormularioCotizacion(FormValidationAction):
             return {"diseno": portones.OTRO_DISENO}  # no se traba la solicitud: el diseño se conversa con el asesor
         diseno = portones.buscar_diseno(value, disenos)
         if diseno:
-            return {"diseno": diseno["codigo"]}
+            return {"diseno": diseno["codigo"], **await self._material_del_diseno(diseno["codigo"], tracker)}
         dispatcher.utter_message(text="Ese diseño ya no está en nuestro catálogo. Elija uno de los que le mostré, o «Otro diseño».")
         return {"diseno": None}
+
+    @staticmethod
+    async def _material_del_diseno(codigo: Text, tracker: Tracker) -> Dict[Text, Any]:
+        """El diseño define el material (2026-12-23). Si es de aluminio y hay un solo aluminio, queda elegido y el bot no
+        pregunta el material; si la madera que nombró antes no corresponde al diseño, se borra para preguntarla."""
+        tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
+        if not tipo:
+            return {}
+        try:
+            maderas = await backend.maderas_disponibles(tipo, codigo)
+        except backend.ErrorBackend:
+            logger.exception("No se pudieron leer los materiales del diseño")
+            return {}  # se preguntan después, con su propio aviso de error si sigue fallando
+        if len(maderas) == 1 and maderas[0].get("material") == "ALUMINIO":
+            return {"tipo_madera": maderas[0]["nombre"], "madera_id": maderas[0]["id"]}
+        elegida = tracker.get_slot("madera_id")
+        if elegida is not None and not any(m["id"] == elegida for m in maderas):
+            return {"tipo_madera": None, "madera_id": None}
+        return {}
 
     def validate_ubicacion(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
@@ -685,7 +766,10 @@ class ValidarFormularioCotizacion(FormValidationAction):
         if any(e.get("entity") == "tipo_madera" for e in tracker.latest_message.get("entities", [])):
             return {}
         try:
-            madera = buscar_madera(tracker.latest_message.get("text"), await _maderas_para(_normalizar_tipo(tracker.get_slot("tipo_porton"))))
+            madera = buscar_madera(
+                tracker.latest_message.get("text"),
+                await _maderas_para(_normalizar_tipo(tracker.get_slot("tipo_porton")), _diseno_elegido(tracker)),
+            )
         except backend.ErrorBackend:
             logger.exception("No se pudieron leer las maderas")
             return {}
@@ -719,17 +803,21 @@ class ValidarFormularioCotizacion(FormValidationAction):
         previa = {"tipo_madera": _valor_previo(tracker, "tipo_madera"), "madera_id": _valor_previo(tracker, "madera_id")}
         if self._es_direccion(tracker):
             return previa
+        diseno = _diseno_elegido(tracker)
         if previa["madera_id"] and tracker.get_slot("requested_slot") != "tipo_madera":
-            resultado = await self._madera_para(value, tipo, dispatcher, avisar=False)
+            resultado = await self._madera_para(value, tipo, dispatcher, avisar=False, diseno=diseno)
             return resultado if resultado["madera_id"] else previa
-        return await self._madera_para(value, tipo, dispatcher)
+        return await self._madera_para(value, tipo, dispatcher, diseno=diseno)
 
     @staticmethod
-    async def _madera_para(nombre: Any, tipo: Optional[Text], dispatcher: CollectingDispatcher, avisar: bool = True) -> Dict[Text, Any]:
-        """{tipo_madera, madera_id} si la madera existe y tiene precio para ese tipo de portón; si no, ambos en None."""
+    async def _madera_para(
+        nombre: Any, tipo: Optional[Text], dispatcher: CollectingDispatcher, avisar: bool = True, diseno: Optional[Text] = None
+    ) -> Dict[Text, Any]:
+        """{tipo_madera, madera_id} si la madera existe y tiene precio para ese tipo de portón (y es del material del
+        diseño elegido); si no, ambos en None."""
         vacio = {"tipo_madera": None, "madera_id": None}
         try:
-            maderas = await _maderas_para(tipo)
+            maderas = await _maderas_para(tipo, diseno)
         except backend.ErrorBackend:
             logger.exception("No se pudieron leer las maderas")
             dispatcher.utter_message(response="utter_error_backend")
@@ -737,10 +825,12 @@ class ValidarFormularioCotizacion(FormValidationAction):
         madera = buscar_madera(nombre if isinstance(nombre, str) else None, maderas)
         if madera:
             return {"tipo_madera": madera["nombre"], "madera_id": madera["id"]}
-        if not avisar:
+        if not avisar or material_nombrado(nombre, por_material(maderas), exacto=True) or parecidas(nombre, maderas):
+            # Eligió el material (el botón «Madera») o nombró varias a medias ("tarara"): la pregunta siguiente ofrece
+            # solo esas opciones.
             return vacio
         opciones = ", ".join(m["nombre"] for m in maderas)
-        porton = f" para portones {tipo}s" if tipo else ""
+        porton = " para ese diseño" if diseno else (f" para portones {tipo}s" if tipo else "")
         dispatcher.utter_message(text=f"No tenemos «{nombre}»{porton}. Trabajamos con: {opciones}." if opciones else "Por ahora no tengo maderas disponibles.")
         return vacio
 

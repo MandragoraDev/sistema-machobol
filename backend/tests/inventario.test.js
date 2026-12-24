@@ -1,5 +1,8 @@
 const request = require('supertest');
 const app = require('../src/app');
+const avisos = require('../src/modules/avisos/avisos.service');
+const graph = require('../src/modules/whatsapp/whatsapp.graph');
+const { esperarPendientes } = require('../src/utils/segundoPlano');
 const { db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin } = require('./helpers/bd');
 
 afterAll(() => db.pool.end());
@@ -81,6 +84,32 @@ describeConBD('Inventario de madera', () => {
       expect(res.body.movimiento).toMatchObject({ tipo: 'AJUSTE', cantidad_m2: '-1.5000', motivo: 'Piezas dañadas por humedad' });
     });
 
+    it('el ajuste que resta y deja la madera en su mínimo avisa al encargado, como la salida de un pedido', async () => {
+      await db.query("UPDATE configuracion_negocio SET whatsapp_avisos = '59170000999'");
+      await db.query('UPDATE inventario_madera SET stock_minimo_m2 = 5 WHERE id = $1', [maderaId]);
+      avisos.olvidarAvisos();
+      const espia = jest.spyOn(graph, 'enviar');
+      try {
+        // 6.1935 − 1 = 5.1935 sigue sobre el mínimo, y una suma nunca avisa: sin aviso.
+        await post('/api/inventario/ajustes', admin, { madera_id: maderaId, cantidad_m2: -1, motivo: 'Piezas dañadas' });
+        await post('/api/inventario/ajustes', admin, { madera_id: maderaId, cantidad_m2: 0.5, motivo: 'Conteo físico' });
+        // 5.6935 − 1 = 4.6935 queda bajo el mínimo de 5 m².
+        const res = await post('/api/inventario/ajustes', admin, { madera_id: maderaId, cantidad_m2: -1, motivo: 'Madera del parque Mini Kinder' });
+        expect(res.status).toBe(201);
+        expect(res.body).toEqual({ movimiento: expect.objectContaining({ tipo: 'AJUSTE' }), stock_actual_m2: '4.6935' });
+
+        await esperarPendientes();
+        const enviados = espia.mock.calls.filter(([numero]) => numero === '59170000999');
+        expect(enviados).toHaveLength(1);
+        const [titulo, detalle] = enviados[0][1].template.components[0].parameters.map((p) => p.text);
+        expect(titulo).toBe('⚠️ Stock bajo');
+        expect(detalle).toBe('Cedro 1″ quedó con 4,6935 m² (mínimo 5,00 m²) tras un ajuste de inventario («Madera del parque Mini Kinder»).');
+      } finally {
+        espia.mockRestore();
+        await db.query('UPDATE configuracion_negocio SET whatsapp_avisos = NULL');
+      }
+    });
+
     it('exige motivo y es exclusivo del Admin', async () => {
       const sinMotivo = await post('/api/inventario/ajustes', admin, { madera_id: maderaId, cantidad_m2: 1 });
       const delTaller = await post('/api/inventario/ajustes', taller, { madera_id: maderaId, cantidad_m2: 1, motivo: 'Conteo físico' });
@@ -105,6 +134,15 @@ describeConBD('Inventario de madera', () => {
       expect((await post('/api/inventario', admin, nueva)).status).toBe(201);
       expect((await post('/api/inventario', admin, nueva)).status).toBe(409);
       expect((await post('/api/inventario', taller, { ...nueva, especie: 'Roble' })).status).toBe(403);
+    });
+
+    it('el Admin carga el aluminio en el mismo inventario, con su material', async () => {
+      const res = await post('/api/inventario', admin, { especie: 'Aluminio', espesor_pulg: 1, material: 'ALUMINIO' });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ especie: 'Aluminio', material: 'ALUMINIO' });
+      // Sin material, es madera; un material desconocido se rechaza.
+      expect((await post('/api/inventario', admin, { especie: 'Roble', espesor_pulg: 1 })).body.material).toBe('MADERA');
+      expect((await post('/api/inventario', admin, { especie: 'Pino', espesor_pulg: 1, material: 'PVC' })).status).toBe(400);
     });
 
     it('el stock no se puede editar directamente', async () => {

@@ -1,5 +1,5 @@
 const { z } = require('../../utils/validar');
-const { solicitud, consultaMaderas } = require('../cotizador/cotizador.schemas');
+const { solicitud, consultaMaderas: consultaMaderasPanel } = require('../cotizador/cotizador.schemas');
 const { codigo } = require('../pedidos/pedidos.schemas');
 
 const waId = z.string().regex(/^\d{8,15}$/, 'Debe ser un número de WhatsApp (solo dígitos)');
@@ -19,6 +19,9 @@ const solicitudPorton = solicitud
     observaciones: z.string().trim().max(300).optional(),
   })
   .refine((s) => s.direccion || s.ubicacion, { message: 'Falta la ubicación o la dirección de la instalación', path: ['direccion'] });
+
+// Maderas para el bot: con el diseño elegido, solo las de su material (2026-12-23).
+const consultaMaderas = consultaMaderasPanel.extend({ diseno: codigoCatalogo('Código de diseño inválido').optional() });
 
 // Un parque del catálogo (precio fijo), por su código: el que envían los botones del asistente ("MINI_KINDER").
 const cotizacionParque = z.object({

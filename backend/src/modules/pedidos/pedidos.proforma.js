@@ -61,17 +61,27 @@ function fila(doc, y, celdas, { negrita = false, fondo = null, color = COLOR.tex
   return y + altura;
 }
 
+const esAluminio = (pedido) => pedido.madera?.material === 'ALUMINIO';
+// " de aluminio" o " de madera", salvo que el nombre del diseño ya lo diga («Vertical de aluminio»).
+function material(pedido) {
+  const texto = esAluminio(pedido) ? 'de aluminio' : 'de madera';
+  return pedido.diseno?.nombre.toLowerCase().includes(texto) ? '' : ` ${texto}`;
+}
+// La madera elegida, en su propia línea; el aluminio ya está dicho en "de aluminio".
+const lineaMadera = (pedido) => (pedido.madera && !esAluminio(pedido)
+  ? `\nMadera: ${nombreMadera(pedido.madera, { pulgadas: ' pulg.' })}`
+  : '');
+
 function detalle(doc, pedido, y) {
   y = fila(doc, y, ['Descripción', 'Cantidad', 'Precio unit. (Bs)', 'Importe (Bs)'], { negrita: true, fondo: COLOR.crema, color: COLOR.primario });
   if (cotizadoPorVentas(pedido)) {
     // Un solo renglón: el portón con sus accesorios, al precio que cotizó Ventas.
     const diseno = pedido.diseno ? ` «${latin1(pedido.diseno.nombre)}»` : '';
-    const madera = pedido.madera ? `\nMadera: ${nombreMadera(pedido.madera, { pulgadas: ' pulg.' })}` : '';
     const accesorios = pedido.adicionales.filter((a) => a.tipo_adicional === 'ACCESORIO').map((a) => a.nombre.toLowerCase());
     const con = accesorios.length ? `\nCon ${conY(accesorios)}` : '';
     y = fila(doc, y, [
-      `${pedido.producto.nombre}${diseno} de madera, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m de alto `
-        + `(medidas referenciales)${madera}${con}`,
+      `${pedido.producto.nombre}${diseno}${material(pedido)}, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m `
+        + `de alto (medidas referenciales)${lineaMadera(pedido)}${con}`,
       '1',
       bs(pedido.cotizacion.precio),
       bs(pedido.cotizacion.precio),
@@ -84,9 +94,9 @@ function detalle(doc, pedido, y) {
     const linea = pedido.producto.linea ? ` (${pedido.producto.linea})` : '';
     y = fila(doc, y, [`${pedido.producto.nombre} de madera${linea}`, '1', bs(pedido.subtotal_base), bs(pedido.subtotal_base)]);
   } else {
-    const madera = pedido.madera ? `\nMadera: ${nombreMadera(pedido.madera, { pulgadas: ' pulg.' })}` : '';
     y = fila(doc, y, [
-      `${pedido.producto.nombre} de madera, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m de alto${madera}`,
+      `${pedido.producto.nombre}${material(pedido)}, a medida: ${bs(pedido.ancho_m)} m de ancho × ${bs(pedido.alto_m)} m de alto`
+        + lineaMadera(pedido),
       `${formatearM2(pedido.area_m2)} m²`,
       `${bs(pedido.precio_m2)} / m²`,
       bs(pedido.subtotal_base),

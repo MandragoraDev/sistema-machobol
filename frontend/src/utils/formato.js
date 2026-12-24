@@ -65,6 +65,8 @@ export function haceDias(fecha) {
 }
 
 /** "Cedro 1″", "Mara 1,5″". */
+/** "Tajibo 1″"; el aluminio va sin espesor ("Aluminio"): el espesor solo clasifica las maderas. */
 export function nombreMadera(madera) {
+  if (madera.material === 'ALUMINIO') return madera.especie;
   return `${madera.especie} ${formatearNumero(madera.espesor_pulg)}″`;
 }

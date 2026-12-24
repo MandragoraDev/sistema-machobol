@@ -1,5 +1,6 @@
 """Pruebas de la solicitud de cotización de portones (pedido del dueño, 2026-12-22): el bot no da precios ni dice si hay
 stock; arma la solicitud (diseño, medidas referenciales, madera, accesorios y ubicación) y Ventas envía la proforma.
+Desde el 2026-12-23 el diseño define el material: uno de aluminio no pregunta el material; uno de madera ofrece maderas.
 
 Ejecutar desde rasa_bot/:  .venv\\Scripts\\python -m unittest discover -s tests -v
 """
@@ -32,9 +33,10 @@ from actions.actions import (
 # Como lo devuelve GET /api/internal/catalogo: sin precios de portones ni de accesorios.
 DISENOS = [
     {"codigo": "CLASICO", "tipo_porton": "CORREDIZO", "nombre": "Clásico", "descripcion": "Tablas verticales.",
-     "fotos": ["https://machobol.test/portones/clasico-1.jpg"]},
-    {"codigo": "MODERNO", "tipo_porton": "CORREDIZO", "nombre": "Moderno", "descripcion": None, "fotos": []},
-    {"codigo": "RUSTICO", "tipo_porton": "BATIENTE", "nombre": "Rústico", "descripcion": None, "fotos": []},
+     "material": "MADERA", "fotos": ["https://machobol.test/portones/clasico-1.jpg"]},
+    {"codigo": "MODERNO", "tipo_porton": "CORREDIZO", "nombre": "Moderno", "descripcion": None, "material": "ALUMINIO",
+     "fotos": []},
+    {"codigo": "RUSTICO", "tipo_porton": "BATIENTE", "nombre": "Rústico", "descripcion": None, "material": None, "fotos": []},
 ]
 ACCESORIOS = [
     {"codigo": "MOTOR_CORREDIZO", "nombre": "Motor para portón corredizo", "tipo_adicional": "ACCESORIO", "tipo_porton_compatible": "CORREDIZO"},
@@ -53,11 +55,12 @@ CATALOGO = {
     "accesorios": ACCESORIOS,
 }
 SIN_DISENOS = {**CATALOGO, "disenos": []}
-# Como lo devuelve GET /api/internal/maderas: solo nombres.
+# Como lo devuelve GET /api/internal/maderas: nombres y material, sin precios.
 MADERAS = [
-    {"id": 1, "nombre": "Cedro 1″", "especie": "Cedro", "espesor_pulg": "1.00"},
-    {"id": 2, "nombre": "Tajibo 1″", "especie": "Tajibo", "espesor_pulg": "1.00"},
+    {"id": 1, "nombre": "Cedro 1″", "especie": "Cedro", "espesor_pulg": "1.00", "material": "MADERA"},
+    {"id": 2, "nombre": "Tajibo 1″", "especie": "Tajibo", "espesor_pulg": "1.00", "material": "MADERA"},
 ]
+ALUMINIO = {"id": 3, "nombre": "Aluminio", "especie": "Aluminio", "espesor_pulg": "1.00", "material": "ALUMINIO"}
 PIN = [{"entity": "latitud", "value": -17.8058}, {"entity": "longitud", "value": -63.2072}]
 
 
@@ -111,7 +114,7 @@ class SinPreciosNiStock(unittest.TestCase):
         dispatcher = CollectingDispatcher()
         with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)) as maderas:
             correr(ActionPreguntarMadera().run(dispatcher, tracker({"tipo_porton": "corredizo", "ancho": 4.0, "alto": 2.2}), {}))
-        maderas.assert_awaited_once_with("corredizo")
+        maderas.assert_awaited_once_with("corredizo", None)
         mensaje = dispatcher.messages[0]
         self.assertEqual(mensaje["text"], "¿En qué madera quiere su portón corredizo?")
         self.assertEqual([b["title"] for b in mensaje["buttons"]], ["Cedro 1″", "Tajibo 1″"])
@@ -202,7 +205,7 @@ class Disenos(unittest.TestCase):
     def test_valida_que_el_diseno_sea_de_ese_tipo_de_porton(self):
         formulario = ValidarFormularioCotizacion()
         dispatcher = CollectingDispatcher()
-        with con_catalogo():
+        with con_catalogo(), patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)):
             bien = correr(formulario.validate_diseno("CLASICO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
             otro = correr(formulario.validate_diseno("OTRO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
             batiente = correr(formulario.validate_diseno("RUSTICO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
@@ -210,6 +213,107 @@ class Disenos(unittest.TestCase):
         self.assertEqual(otro, {"diseno": "OTRO"})
         self.assertEqual(batiente, {"diseno": None})
         self.assertIn("ya no está en nuestro catálogo", dispatcher.messages[0]["text"])
+
+
+class MaterialDelDiseno(unittest.TestCase):
+    def test_un_diseno_de_aluminio_no_pregunta_el_material(self):
+        formulario = ValidarFormularioCotizacion()
+        with con_catalogo(), patch("actions.backend.maderas_disponibles", AsyncMock(return_value=[ALUMINIO])) as maderas:
+            resultado = correr(formulario.validate_diseno("MODERNO", CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
+        maderas.assert_awaited_once_with("corredizo", "MODERNO")
+        self.assertEqual(resultado, {"diseno": "MODERNO", "tipo_madera": "Aluminio", "madera_id": 3})
+
+    def test_un_diseno_de_madera_borra_el_aluminio_nombrado_antes(self):
+        formulario = ValidarFormularioCotizacion()
+        con_aluminio = tracker({"tipo_porton": "corredizo", "tipo_madera": "Aluminio", "madera_id": 3})
+        con_tajibo = tracker({"tipo_porton": "corredizo", "tipo_madera": "Tajibo 1″", "madera_id": 2})
+        with con_catalogo(), patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)):
+            borra = correr(formulario.validate_diseno("CLASICO", CollectingDispatcher(), con_aluminio, {}))
+            conserva = correr(formulario.validate_diseno("CLASICO", CollectingDispatcher(), con_tajibo, {}))
+        self.assertEqual(borra, {"diseno": "CLASICO", "tipo_madera": None, "madera_id": None})
+        self.assertEqual(conserva, {"diseno": "CLASICO"})
+
+    def test_la_pregunta_ofrece_solo_el_material_del_diseno(self):
+        con_diseno = CollectingDispatcher()
+        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)) as maderas:
+            correr(ActionPreguntarMadera().run(con_diseno, tracker({"tipo_porton": "corredizo", "diseno": "CLASICO"}), {}))
+        maderas.assert_awaited_once_with("corredizo", "CLASICO")
+        self.assertEqual(con_diseno.messages[0]["text"], "¿En qué madera quiere su portón corredizo?")
+        # Con «Otro diseño» se ofrecen todos, y con aluminio entre ellos la pregunta es por el material.
+        otro = CollectingDispatcher()
+        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=[ALUMINIO, *MADERAS])) as maderas:
+            correr(ActionPreguntarMadera().run(otro, tracker({"tipo_porton": "corredizo", "diseno": "OTRO"}), {}))
+        maderas.assert_awaited_once_with("corredizo", None)
+        self.assertEqual(otro.messages[0]["text"], "¿En qué material quiere su portón corredizo?")
+        self.assertEqual([b["title"] for b in otro.messages[0]["buttons"]], ["Aluminio", "Cedro 1″", "Tajibo 1″"])
+
+    def test_no_acepta_aluminio_para_un_diseno_de_madera(self):
+        formulario = ValidarFormularioCotizacion()
+        dispatcher = CollectingDispatcher()
+        t = tracker({"tipo_porton": "corredizo", "diseno": "CLASICO"}, "aluminio", pregunta="tipo_madera")
+        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)) as maderas:
+            resultado = correr(formulario.validate_tipo_madera("aluminio", dispatcher, t, {}))
+        maderas.assert_awaited_with("corredizo", "CLASICO")
+        self.assertEqual(resultado, {"tipo_madera": None, "madera_id": None})
+        self.assertEqual(dispatcher.messages[0]["text"], "No tenemos «aluminio» para ese diseño. Trabajamos con: Cedro 1″, Tajibo 1″.")
+
+    def test_el_catalogo_nombra_todos_los_materiales(self):
+        catalogo = {**CATALOGO, "categorias": [{"nombre": "Portones", "productos": [{
+            **CATALOGO["categorias"][0]["productos"][0],
+            "maderas": [{"madera_id": 3, "madera": "Aluminio"}, {"madera_id": 1, "madera": "Cedro 1″"}, {"madera_id": 2, "madera": "Tajibo 1″"}],
+        }]}]}
+        dispatcher = CollectingDispatcher()
+        with con_catalogo(catalogo):
+            correr(ActionMostrarCatalogo().run(dispatcher, tracker({}, formulario=None), {}))
+        self.assertIn("• Portón Corredizo: a medida, en Aluminio, Cedro 1″ o Tajibo 1″", dispatcher.messages[0]["text"])
+
+    def test_con_mas_de_diez_opciones_pregunta_primero_el_material(self):
+        # Las 10 maderas de portón del dueño (reunión del 2026-12-23) y el aluminio no caben en una lista de WhatsApp.
+        especies = ["Curupau", "Cuta", "Moradillo", "Paquio", "Roble", "Sirari", "Tajibo", "Tarara amarilla",
+                    "Tarara colorada", "Verdolago"]
+        opciones = [ALUMINIO] + [
+            {"id": 10 + i, "nombre": e, "especie": e, "espesor_pulg": "1.00", "material": "MADERA"} for i, e in enumerate(especies)
+        ]
+        slots = {"tipo_porton": "corredizo", "diseno": "OTRO"}
+        primera = CollectingDispatcher()
+        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=opciones)):
+            correr(ActionPreguntarMadera().run(primera, tracker(slots, "sí", pregunta="tipo_madera"), {}))
+        self.assertEqual(primera.messages[0]["text"], "¿Su portón corredizo lo quiere de madera o de aluminio?")
+        self.assertEqual(primera.messages[0]["buttons"], [
+            {"title": "Madera", "payload": '/elegir_madera{"tipo_madera": "Madera"}'},
+            {"title": "Aluminio", "payload": '/elegir_madera{"tipo_madera": "Aluminio"}'},
+        ])
+
+        # «Madera» no es una opción: no se avisa nada, y la pregunta siguiente lista solo las maderas (caben en la lista).
+        boton = tracker(slots, '/elegir_madera{"tipo_madera": "Madera"}', [{"entity": "tipo_madera", "value": "Madera"}],
+                        pregunta="tipo_madera")
+        escrito = tracker(slots, "la quiero de madera", pregunta="tipo_madera")
+        validacion, por_boton, por_texto = CollectingDispatcher(), CollectingDispatcher(), CollectingDispatcher()
+        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=opciones)):
+            resultado = correr(ValidarFormularioCotizacion().validate_tipo_madera("Madera", validacion, boton, {}))
+            correr(ActionPreguntarMadera().run(por_boton, boton, {}))
+            correr(ActionPreguntarMadera().run(por_texto, escrito, {}))
+        self.assertEqual(resultado, {"tipo_madera": None, "madera_id": None})
+        self.assertEqual(validacion.messages, [])
+        for dispatcher in (por_boton, por_texto):
+            self.assertEqual(dispatcher.messages[0]["text"], "¿En qué madera quiere su portón corredizo?")
+            self.assertEqual([b["title"] for b in dispatcher.messages[0]["buttons"]], especies)
+
+    def test_tarara_a_secas_pregunta_cual_de_las_dos(self):
+        tararas = [
+            {"id": 5, "nombre": "Tarara amarilla", "especie": "Tarara amarilla", "espesor_pulg": "1.00", "material": "MADERA"},
+            {"id": 6, "nombre": "Tarara colorada", "especie": "Tarara colorada", "espesor_pulg": "1.00", "material": "MADERA"},
+        ]
+        t = tracker({"tipo_porton": "batiente"}, "de tarara", [{"entity": "tipo_madera", "value": "tarara"}], pregunta="tipo_madera")
+        validacion, pregunta = CollectingDispatcher(), CollectingDispatcher()
+        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=[*MADERAS, *tararas])):
+            resultado = correr(ValidarFormularioCotizacion().validate_tipo_madera("tarara", validacion, t, {}))
+            correr(ActionPreguntarMadera().run(pregunta, t, {}))
+        # No dice «No tenemos tarara»: pregunta cuál, con solo esas dos.
+        self.assertEqual(resultado, {"tipo_madera": None, "madera_id": None})
+        self.assertEqual(validacion.messages, [])
+        self.assertEqual(pregunta.messages[0]["text"], "Tenemos Tarara amarilla y Tarara colorada. ¿Cuál prefiere?")
+        self.assertEqual([b["title"] for b in pregunta.messages[0]["buttons"]], ["Tarara amarilla", "Tarara colorada"])
 
 
 class Ubicacion(unittest.TestCase):
@@ -338,7 +442,7 @@ class Solicitud(unittest.TestCase):
         self.assertEqual(dispatcher.messages[0]["text"], "\n".join([
             "¡Listo! Registré su solicitud de cotización *MCH-2026-0050*:",
             "• Portón corredizo «Clásico» de 5,00 m × 2,40 m (medidas referenciales)",
-            "• Madera: Cedro 1″",
+            "• Material: Cedro 1″",
             "• Con motor para portón corredizo y puerta de ingreso peatonal",
             "• Instalación: Urb. Las Palmas, calle 3 #45 (y la ubicación que me envió)",
             "Nuestra encargada de ventas la revisará y le enviará la proforma con el precio por este chat en menos de 24 horas.",

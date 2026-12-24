@@ -1,5 +1,8 @@
 const db = require('../../config/db');
 const AppError = require('../../utils/AppError');
+const { formatearM2, nombreMadera } = require('../../utils/formato');
+const avisos = require('../avisos/avisos.service');
+const { aEntero } = require('../cotizador/cotizador.calculo');
 const inventarioRepository = require('./inventario.repository');
 const { trocaAM2 } = require('./inventario.conversion');
 
@@ -59,9 +62,13 @@ async function registrarIngreso({ madera_id, piezas, ancho_pulg, largo_pies, obs
   });
 }
 
-/** Ajuste manual (Admin). Si dejaría el stock en negativo se rechaza sin modificar nada. */
+/**
+ * Ajuste manual (Admin). Si dejaría el stock en negativo se rechaza sin modificar nada. Si resta y deja la madera en su
+ * mínimo o por debajo (p. ej. la madera usada en un parque, que no se descuenta sola), se avisa al encargado por
+ * WhatsApp, igual que tras la salida de un pedido: reemplaza el aviso del personal cuando la madera se está acabando.
+ */
 async function registrarAjuste({ madera_id, cantidad_m2, motivo }, usuario) {
-  return db.withTransaction(async (client) => {
+  const { madera, ...resultado } = await db.withTransaction(async (client) => {
     const madera = await maderaBloqueada(client, madera_id);
     const actualizado = await inventarioRepository.sumarStock(client, madera.id, cantidad_m2);
     if (!actualizado) {
@@ -78,8 +85,14 @@ async function registrarAjuste({ madera_id, cantidad_m2, motivo }, usuario) {
       usuario_id: usuario.id,
       motivo,
     });
-    return { movimiento, stock_actual_m2: actualizado.stock_actual_m2 };
+    return { madera, movimiento, stock_actual_m2: actualizado.stock_actual_m2 };
   });
+  if (cantidad_m2 < 0 && aEntero(resultado.stock_actual_m2, 4) <= aEntero(madera.stock_minimo_m2, 4)) {
+    avisos.avisarEncargado('STOCK_BAJO',
+      `${nombreMadera(madera)} quedó con ${formatearM2(resultado.stock_actual_m2)} m² (mínimo ${formatearM2(madera.stock_minimo_m2)} m²) `
+        + `tras un ajuste de inventario («${motivo}»).`);
+  }
+  return resultado;
 }
 
 function listarMovimientos(filtros) {

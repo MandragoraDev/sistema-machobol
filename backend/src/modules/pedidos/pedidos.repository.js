@@ -11,7 +11,7 @@ const DETALLE = `
          pr.nombre AS producto, pr.tipo_porton, pr.codigo AS producto_codigo, pr.linea AS producto_linea,
          d.codigo AS diseno_codigo, d.nombre AS diseno_nombre, d.fotos AS diseno_fotos,
          c.id AS cliente_id, c.wa_id, c.nombre AS cliente_nombre, c.ci_nit,
-         m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg
+         m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg, m.material AS madera_material
   FROM pedidos p
   JOIN estados_pedido e ON e.id = p.estado_id
   JOIN productos pr ON pr.id = p.producto_id

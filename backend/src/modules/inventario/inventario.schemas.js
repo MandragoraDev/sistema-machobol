@@ -6,16 +6,19 @@ const id = z.coerce.number().int().positive();
 const especie = z.string().trim().min(2, 'Ingresa la especie (mínimo 2 caracteres)').max(80);
 const espesorPulg = decimal(2, { min: 0.01, max: 999.99, mensaje: 'Ingresa el espesor en pulgadas' });
 const stockMinimoM2 = decimal(4, { min: 0, max: 99_999_999, mensaje: 'Ingresa el stock mínimo en m²' });
+// El aluminio se lleva en el mismo inventario en m²: lo distingue el material (el diseño de portón define cuál se ofrece).
+const material = z.enum(['MADERA', 'ALUMINIO'], { error: 'Elige el material: madera o aluminio' });
 
 const crearMadera = z.object({
   especie,
   espesor_pulg: espesorPulg,
+  material: material.default('MADERA'),
   stock_minimo_m2: stockMinimoM2.default(0),
 });
 
 // El stock no se edita aquí: solo cambia con ingresos, ajustes o salidas por pedido.
 const actualizarMadera = z
-  .object({ especie, espesor_pulg: espesorPulg, stock_minimo_m2: stockMinimoM2, activo: z.boolean() })
+  .object({ especie, espesor_pulg: espesorPulg, material, stock_minimo_m2: stockMinimoM2, activo: z.boolean() })
   .partial()
   .refine((cambios) => Object.keys(cambios).length > 0, 'No hay cambios que guardar');
 

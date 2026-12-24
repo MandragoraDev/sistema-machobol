@@ -11,12 +11,15 @@ const TIPOS_PORTON = [
 /**
  * Alta o edición de un tipo de madera (solo Admin), con su precio por m² para cada tipo de portón.
  * Sin precio, la madera no se ofrece para ese tipo de portón. El stock no se edita aquí.
+ * El aluminio se carga aquí también, con material «Aluminio»: los diseños de aluminio solo se ofrecen en aluminio y
+ * los de madera, en madera.
  */
 export default function FormMadera({ madera, onGuardado, onCancelar }) {
   const editando = Boolean(madera);
   const [form, setForm] = useState({
     especie: madera?.especie ?? '',
     espesor_pulg: madera ? String(Number(madera.espesor_pulg)) : '',
+    material: madera?.material ?? 'MADERA',
     stock_minimo_m2: madera ? String(Number(madera.stock_minimo_m2)) : '0',
     activo: madera?.activo ?? true,
     ...Object.fromEntries(TIPOS_PORTON.map(({ tipo }) => [tipo, madera?.precios?.[tipo] ? String(Number(madera.precios[tipo])) : ''])),
@@ -33,6 +36,7 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
     const body = {
       especie: form.especie.trim(),
       espesor_pulg: Number(form.espesor_pulg),
+      material: form.material,
       stock_minimo_m2: Number(form.stock_minimo_m2),
       ...(editando && { activo: form.activo }),
     };
@@ -53,12 +57,18 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
   return (
     <Tarjeta titulo={editando ? `Editar ${nombreMadera(madera)}` : 'Nueva madera'}>
       <form onSubmit={enviar} className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Campo etiqueta="Especie">
+        <div className="grid gap-3 sm:grid-cols-4">
+          <Campo etiqueta="Material" ayuda="Los diseños de aluminio solo se ofrecen en aluminio.">
+            <select value={form.material} onChange={cambiar('material')} className={claseInput}>
+              <option value="MADERA">Madera</option>
+              <option value="ALUMINIO">Aluminio</option>
+            </select>
+          </Campo>
+          <Campo etiqueta={form.material === 'ALUMINIO' ? 'Nombre' : 'Especie'}>
             <input type="text" required minLength={2} maxLength={80}
               value={form.especie} onChange={cambiar('especie')} className={claseInput} />
           </Campo>
-          <Campo etiqueta="Espesor (pulg)" ayuda="Solo clasifica la madera; no entra en el cálculo de m².">
+          <Campo etiqueta="Espesor (pulg)" ayuda="Solo clasifica la madera; no entra en el cálculo de m². En aluminio no se muestra.">
             <input type="number" inputMode="decimal" required min="0.01" max="999.99" step="0.01"
               value={form.espesor_pulg} onChange={cambiar('espesor_pulg')} className={claseInput} />
           </Campo>

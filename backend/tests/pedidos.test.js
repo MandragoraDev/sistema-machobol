@@ -86,8 +86,8 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
       const res = await conToken(ventas, 'get', '/api/cotizaciones/maderas').query({ tipo_porton: 'corredizo', ancho_m: 4, alto_m: 2.2 });
       expect(res.status).toBe(200);
       expect(res.body).toEqual([
-        { id: cedro, nombre: 'Cedro 1″', especie: 'Cedro', espesor_pulg: '1.00', precio_m2: '2470.00', stock_suficiente: false },
-        { id: tajibo, nombre: 'Tajibo 1,5″', especie: 'Tajibo', espesor_pulg: '1.50', precio_m2: '2899.90', stock_suficiente: true },
+        { id: cedro, nombre: 'Cedro 1″', especie: 'Cedro', espesor_pulg: '1.00', material: 'MADERA', precio_m2: '2470.00', stock_suficiente: false },
+        { id: tajibo, nombre: 'Tajibo 1,5″', especie: 'Tajibo', espesor_pulg: '1.50', material: 'MADERA', precio_m2: '2899.90', stock_suficiente: true },
       ]);
       const batiente = await conToken(ventas, 'get', '/api/cotizaciones/maderas').query({ tipo_porton: 'BATIENTE' });
       expect(batiente.body.map((m) => m.nombre)).toEqual(['Cedro 1″', 'Roble 1″', 'Tajibo 1,5″']);

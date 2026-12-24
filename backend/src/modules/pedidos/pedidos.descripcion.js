@@ -16,7 +16,7 @@ function describirPedido(pedido) {
     texto += ` de ${formatearDecimal(pedido.ancho_m)} × ${formatearDecimal(pedido.alto_m)} m`;
   }
   if (pedido.madera_especie) {
-    texto += ` en ${nombreMadera({ especie: pedido.madera_especie, espesor_pulg: pedido.madera_espesor_pulg })}`;
+    texto += ` en ${nombreMadera({ especie: pedido.madera_especie, espesor_pulg: pedido.madera_espesor_pulg, material: pedido.madera_material })}`;
   }
   const accesorios = (pedido.adicionales ?? [])
     .filter((a) => a.tipo_adicional === 'ACCESORIO')

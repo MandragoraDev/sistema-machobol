@@ -22,7 +22,7 @@ const suma = (valores, decimales) => aTexto(valores.reduce((total, valor) => tot
 function describirProducto(fila) {
   if (!fila.tipo_porton) return fila.producto;
   const madera = fila.madera_especie
-    ? ` en ${nombreMadera({ especie: fila.madera_especie, espesor_pulg: fila.madera_espesor_pulg })}`
+    ? ` en ${nombreMadera({ especie: fila.madera_especie, espesor_pulg: fila.madera_espesor_pulg, material: fila.madera_material })}`
     : '';
   return `Portón ${fila.tipo_porton.toLowerCase()} de ${formatearDecimal(fila.ancho_m)} × ${formatearDecimal(fila.alto_m)} m${madera}`;
 }

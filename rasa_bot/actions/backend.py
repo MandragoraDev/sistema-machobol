@@ -54,9 +54,11 @@ async def obtener_catalogo() -> Dict[str, Any]:
     return _catalogo
 
 
-async def maderas_disponibles(tipo_porton: str) -> List[Dict[str, Any]]:
-    """Maderas en que se fabrica ese tipo de portón: solo sus nombres (ni precios ni stock)."""
-    return await _solicitar("GET", f"/internal/maderas?{urlencode({'tipo_porton': tipo_porton.upper()})}")
+async def maderas_disponibles(tipo_porton: str, diseno: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Materiales en que se fabrica ese tipo de portón: nombre y material (MADERA o ALUMINIO), ni precios ni stock. Con
+    el código de un diseño del catálogo, solo los de su material (un diseño de aluminio se hace en aluminio)."""
+    parametros = {"tipo_porton": tipo_porton.upper(), **({"diseno": diseno} if diseno else {})}
+    return await _solicitar("GET", f"/internal/maderas?{urlencode(parametros)}")
 
 
 async def solicitar_cotizacion_porton(datos: Dict[str, Any]) -> Dict[str, Any]:

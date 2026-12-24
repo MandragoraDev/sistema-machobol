@@ -2,7 +2,7 @@
 -- MACHOBOL: creación completa de la base de datos en Supabase (SQL Editor)
 --
 -- Ejecutar UNA sola vez, sobre un proyecto vacío. Todo corre en una transacción: si algo falla, no queda nada a medias.
--- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-22 (13 migraciones).
+-- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-23 (14 migraciones).
 -- No editar a mano: los cambios futuros se hacen con una migración nueva y `npm run db:migrate`.
 --
 -- Después de ejecutarlo, falta solo el usuario Administrador: lo crea `npm run db:seed` con los datos del .env
@@ -848,6 +848,46 @@ CREATE INDEX ix_pedidos_diseno ON pedidos (diseno_id) WHERE diseno_id IS NOT NUL
 ALTER TABLE disenos_porton ENABLE ROW LEVEL SECURITY;
 
 INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620812000_cotizacion-de-portones-por-ventas', now());
+
+-- ====================================================================================================
+-- Migración 1793620813000_materiales-y-disenos-de-portones
+-- ====================================================================================================
+
+-- Diseños de portón y material (pedido del dueño, 2026-12-23). Llegaron las fotos de cinco diseños: dos de madera y
+-- tres 100 % de aluminio con acabado color madera. El diseño define el material: si es de aluminio, el bot no pregunta
+-- el material; si es de madera, ofrece solo las maderas; con «Otro diseño» (o sin diseños), todos los materiales.
+-- El aluminio se lleva en el mismo inventario en m² (inventario_madera) y el Admin lo carga en Inventario con sus
+-- precios por m², como una madera más.
+
+CREATE TYPE tipo_material AS ENUM ('MADERA', 'ALUMINIO');
+
+ALTER TABLE inventario_madera ADD COLUMN material tipo_material NOT NULL DEFAULT 'MADERA';
+
+-- NULL: el diseño se hace en cualquier material.
+ALTER TABLE disenos_porton ADD COLUMN material tipo_material;
+
+-- Fotos en frontend/public/portones (provisionales: el dueño enviará otras de mejor calidad para el lanzamiento).
+INSERT INTO disenos_porton (codigo, tipo_porton, nombre, descripcion, material, fotos) VALUES
+  ('BATIENTE_ROMBO', 'BATIENTE', 'Rombo de madera',
+   'Tablas de madera en diagonal que forman rombos.', 'MADERA',
+   ARRAY['portones/batiente-rombo-1.jpg', 'portones/batiente-rombo-2.jpg', 'portones/batiente-rombo-3.jpg',
+         'portones/batiente-rombo-4.jpg']),
+  ('BATIENTE_VERTICAL_ALUMINIO', 'BATIENTE', 'Vertical de aluminio',
+   '100 % aluminio, con acabado color madera y líneas verticales.', 'ALUMINIO',
+   ARRAY['portones/batiente-vertical-aluminio-1.jpg']),
+  ('CORREDIZO_HORIZONTAL_MADERA', 'CORREDIZO', 'Horizontal de madera con aluminio',
+   'Tablas de madera horizontales con franjas de aluminio.', 'MADERA',
+   ARRAY['portones/corredizo-horizontal-madera-1.jpg', 'portones/corredizo-horizontal-madera-2.jpg']),
+  ('CORREDIZO_HORIZONTAL_ALUMINIO', 'CORREDIZO', 'Horizontal de aluminio',
+   '100 % aluminio, con acabado color madera y líneas horizontales.', 'ALUMINIO',
+   ARRAY['portones/corredizo-horizontal-aluminio-1.jpg']),
+  ('CORREDIZO_VERTICAL_ALUMINIO', 'CORREDIZO', 'Vertical de aluminio',
+   '100 % aluminio, con acabado color madera y líneas verticales.', 'ALUMINIO',
+   ARRAY['portones/corredizo-vertical-aluminio-1.jpg', 'portones/corredizo-vertical-aluminio-2.jpg',
+         'portones/corredizo-vertical-aluminio-3.jpg', 'portones/corredizo-vertical-aluminio-4.jpg'])
+ON CONFLICT (codigo) DO NOTHING;
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620813000_materiales-y-disenos-de-portones', now());
 
 -- ====================================================================================================
 -- Datos base del sistema (equivalente a `npm run db:seed`, sin el usuario Administrador)
