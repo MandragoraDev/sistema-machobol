@@ -25,8 +25,8 @@ class ValidarMedida(unittest.TestCase):
         self.dispatcher = CollectingDispatcher()
 
     def test_una_entidad_que_no_es_medida_no_borra_la_medida_ya_dada(self):
-        # DIET leyó "nomas" como alto mientras el bot preguntaba la madera.
-        tracker = conversacion("tipo_madera", {"ancho": 3.0, "alto": 2.0}, "la puerta de ingreso nomas")
+        # DIET leyó "nomas" como alto mientras el bot preguntaba la ubicación.
+        tracker = conversacion("ubicacion", {"ancho": 3.0, "alto": 2.0}, "la puerta de ingreso nomas")
         self.assertEqual(_validar_medida("alto", "nomas", self.dispatcher, tracker), {"alto": 2.0})
         self.assertEqual(self.dispatcher.messages, [])
 
@@ -36,12 +36,12 @@ class ValidarMedida(unittest.TestCase):
         self.assertEqual(len(self.dispatcher.messages), 1)
 
     def test_una_medida_fuera_de_rango_siempre_se_avisa(self):
-        tracker = conversacion("tipo_madera", {"ancho": 3.0, "alto": 2.0}, "el alto es 25")
+        tracker = conversacion("ubicacion", {"ancho": 3.0, "alto": 2.0}, "el alto es 25")
         self.assertEqual(_validar_medida("alto", 25, self.dispatcher, tracker), {"alto": None})
         self.assertEqual(len(self.dispatcher.messages), 1)
 
     def test_una_medida_nueva_se_vuelve_a_confirmar(self):
-        tracker = conversacion("tipo_madera", {"ancho": 3.0, "alto": 2.0}, "mejor 2,20 de alto")
+        tracker = conversacion("ubicacion", {"ancho": 3.0, "alto": 2.0}, "mejor 2,20 de alto")
         self.assertEqual(
             _validar_medida("alto", "2,20", self.dispatcher, tracker), {"alto": 2.2, "medidas_confirmadas": None}
         )

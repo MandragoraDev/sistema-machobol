@@ -1,4 +1,5 @@
 const { z, decimal } = require('../../utils/validar');
+const { solicitud } = require('../cotizador/cotizador.schemas');
 const { ESTADOS_VENTA } = require('./ventas.repository');
 
 // Sin estado: las etapas de venta. CANCELADO muestra los pedidos anulados.
@@ -34,11 +35,14 @@ const anulacion = z.object({
   desde,
 });
 
-// Cotización de un portón pedido por WhatsApp (Admin y Ventas): el precio y una nota opcional que ve el cliente.
-const cotizacion = z.object({
-  precio: decimal(2, { min: 0.01, max: 9_999_999_999.99, mensaje: 'Ingresa el precio de la cotización en Bs' }),
-  nota: z.string().trim().max(500, 'La nota admite hasta 500 caracteres').optional(),
-  desde,
-});
+// Propuesta para un portón pedido por WhatsApp (Admin y Ventas, 2026-12-23): el material, las medidas (las del cliente
+// u otras), los accesorios, el precio y el detalle de la propuesta, que el cliente ve en la proforma y en el mensaje.
+const cotizacion = solicitud
+  .pick({ madera_id: true, ancho_m: true, alto_m: true, accesorios: true })
+  .extend({
+    precio: decimal(2, { min: 0.01, max: 9_999_999_999.99, mensaje: 'Ingresa el precio de la cotización en Bs' }),
+    nota: z.string().trim().max(1000, 'El detalle de la propuesta admite hasta 1000 caracteres').optional(),
+    desde,
+  });
 
 module.exports = { filtro, reunion, precio, solicitudReunion, inicioProduccion, anulacion, cotizacion };

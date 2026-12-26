@@ -1,8 +1,9 @@
 const { z, decimal } = require('../../utils/validar');
 
-const tipoPorton = z.enum(['CORREDIZO', 'BATIENTE']);
+// El elevadizo de paneles, desde el 2026-12-23.
+const tipoPorton = z.enum(['CORREDIZO', 'BATIENTE', 'ELEVADIZO']);
 
-// Solicitud de cotización de un portón: la misma desde el panel y desde el asistente de WhatsApp.
+// Cotización de un portón en el panel (y la propuesta que arma Ventas para una solicitud de WhatsApp).
 // El precio por m² depende de la madera elegida. `fuera_ciudad` (45 minutos o más) solo se anota: el traslado se acuerda en la reunión.
 const solicitud = z.object({
   tipo_porton: tipoPorton,
@@ -20,4 +21,7 @@ const consultaMaderas = z.object({
   alto_m: z.coerce.number().positive().max(999.99).optional(),
 });
 
-module.exports = { solicitud, consultaMaderas };
+// Accesorios que se pueden proponer para un tipo de portón (query string).
+const consultaAccesorios = consultaMaderas.pick({ tipo_porton: true });
+
+module.exports = { solicitud, consultaMaderas, consultaAccesorios };

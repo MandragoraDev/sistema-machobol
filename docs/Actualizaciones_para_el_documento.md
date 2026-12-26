@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 23 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material y la situación actual del inventario: secciones 12 a 23).
+**Fecha de corte:** 23 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material, la situación actual del inventario y el portón elevadizo con la propuesta de Ventas: secciones 12 a 24).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -997,3 +997,123 @@ madera, por ejemplo la de un parque. Antes salía solo cuando un pedido desconta
 - **Pruebas del backend:** 240 en 22 suites (nueva: el aviso de stock bajo tras un ajuste).
 - **Pruebas del asistente:** 110 (6 nuevas: material primero, nombres a medias y sus funciones).
 - **Guía UAT:** 43 casos (UAT-42 actualizado y UAT-43 nuevo: el aviso de stock bajo tras un ajuste).
+
+## 24. Portón elevadizo de paneles y propuesta personalizada de Ventas
+
+**Afecta a:** proceso de venta (secciones 1 y 21), catálogo de productos, requisitos funcionales, casos de uso,
+diagrama de actividades de la cotización, diseño del asistente, modelo de datos, proforma y casos UAT.
+
+**Qué pidió el dueño** (23 de diciembre, después de la reunión sobre el inventario):
+- **Parques:** que el cliente elija el parque y vea su foto y su precio, sin pedir la madera. El asistente ya
+  funcionaba así (secciones 12 y 20) y no cambia. Se mantiene el paso de la gama: WhatsApp limita los mensajes
+  seguidos a un mismo cliente, y las 8 tarjetas juntas no llegarían.
+- **Portones:** que el cliente vea los tipos (corredizo, batiente y **elevadizo de paneles**), tres portones de ese
+  tipo, y que ponga sus medidas. Nada más.
+- **Ventas:** la encargada envía en la proforma la propuesta, con los precios, las maderas y lo demás, de forma más
+  personalizada.
+- Decisiones confirmadas con el dueño: se mantiene la pregunta por la ubicación de la instalación (sirve para el
+  traslado), y la proforma lleva **una sola propuesta**; si la encargada quiere ofrecer alternativas (otra madera, otro
+  precio), las escribe en el detalle.
+
+**Nuevo flujo de un portón** (reemplaza los pasos 3, 4 y 7 de la sección 21):
+1. **Tipo:** tres botones, Corredizo, Batiente y Elevadizo de paneles, con una línea que explica cada uno.
+2. **Diseño:** hasta **tres** tarjetas con foto de los diseños de ese tipo, y «Otro diseño».
+3. **Medidas referenciales** y su confirmación, como antes.
+4. **Ubicación:** como antes.
+5. **Solicitud:** el asistente resume lo pedido y avisa que la encargada le enviará, en menos de 24 horas, la proforma
+   con su propuesta: la madera, los accesorios y el precio.
+6. **Ventas arma la propuesta** en el panel:
+   - ve la solicitud: la foto del diseño, las medidas, lo que mencionó el cliente y la ubicación;
+   - elige el **material**: solo los que tienen precio por m² para ese tipo de portón, y solo los del material del
+     diseño si el diseño lo fija (uno de aluminio, solo aluminio). Si no alcanza el stock, se lo avisa (información
+     interna);
+   - corrige las **medidas** si ya las conversó con el cliente;
+   - marca los **accesorios** compatibles con ese tipo de portón;
+   - ve el **precio sugerido** interno (la fórmula por m² con ese material, medidas y accesorios) y puede usarlo;
+   - escribe el **precio** y el **detalle de la propuesta** (hasta 1000 caracteres: qué incluye, garantía,
+     alternativas), y la envía.
+7. **El cliente recibe** el precio y el detalle, la proforma en PDF y los botones de siempre. Desde ahí todo sigue
+   igual: reunión → anticipo → producción, que **descuenta la madera que eligió Ventas**, con el área de las medidas
+   de la propuesta.
+
+**Si el cliente nombra la madera o un accesorio** («de tajibo», «con motor»), el asistente no lo pregunta ni lo
+valida: responde «Lo anoto para nuestra encargada de ventas: ella le propone la madera y los accesorios… en la
+proforma» y sigue con la solicitud. Lo anotado llega a Ventas en las observaciones («El cliente mencionó: tajibo,
+motor.») y en el aviso al encargado. Si el modelo reconoce que el cliente pide una madera pero no cuál, se anota lo que
+escribió, entre comillas.
+
+**Proforma:**
+- Un solo renglón con el portón, su material y el precio de Ventas.
+- Una sección nueva, **«Detalle de la propuesta»**, con el texto de la encargada, respetando sus saltos de línea.
+- En WhatsApp, el mensaje incluye el detalle. Si el mensaje pasa los 1024 caracteres que admite WhatsApp en un mensaje
+  con botones, dice «El detalle de la propuesta está en la proforma.». En la plantilla (fuera de las 24 horas), la
+  validez va antes del detalle, porque el texto de la plantilla se corta.
+
+**Reglas que hace cumplir el sistema:**
+- La solicitud del asistente ya no lleva madera ni accesorios: queda con las medidas, sin madera ni precio por m², y
+  sus montos en 0 hasta que Ventas la cotiza.
+- La propuesta se rechaza (400) si el material no tiene precio para ese tipo de portón, si no corresponde al material
+  del diseño, si un accesorio no es compatible o si una medida queda fuera de 0,30 a 20 m.
+- Un portón cotizado siempre tiene material y precio por m² (restricción en la base de datos).
+- El historial inmutable registra el precio, el material y el detalle, con quién lo envió y cuándo.
+- Lo demás sigue como en la sección 21: sin proforma ni pagos antes de la cotización (409), validez desde el envío y
+  concurrencia optimista.
+
+**Modelo de datos (migración 15, `1793620814000_porton-elevadizo-y-propuesta-de-ventas`):**
+- `tipo_porton` suma `ELEVADIZO`. El tipo se recrea en lugar de usar `ALTER TYPE … ADD VALUE`, porque las migraciones
+  pendientes corren en una sola transacción y un valor agregado así no se puede usar en ella.
+- Producto nuevo «Portón Elevadizo de Paneles» (por m²; sus precios por material los fija el Admin en Inventario).
+- Diseño nuevo «Paneles color madera», con tres fotos (provisionales, como las demás).
+- `ck_pedidos_medidas_completas` permite una solicitud con medidas y sin precio por m²; la nueva
+  `ck_pedidos_porton_cotizado` exige material y precio por m² en un portón cotizado.
+- Sin tablas nuevas (siguen 19).
+
+**Endpoints:**
+- Sale `GET /api/internal/maderas`: el asistente ya no pregunta la madera, y el catálogo que recibe no lista maderas.
+- Nuevo `GET /api/cotizaciones/accesorios?tipo_porton=…` (panel): accesorios compatibles con su precio.
+- `POST /api/ventas/pedidos/:codigo/cotizar` recibe la propuesta completa: material, medidas, accesorios, precio y
+  detalle.
+- `POST /api/internal/solicitudes-porton` recibe el tipo, las medidas, el diseño, la ubicación y las observaciones.
+
+**Panel:** el formulario de una madera tiene un tercer precio, «Precio portón elevadizo (Bs/m²)», y la tabla de stock
+su columna. La ficha de una solicitud muestra «Por cotizar» en el precio hasta que Ventas envía la propuesta.
+
+**Asistente:**
+- El formulario pide `tipo_porton`, `diseno`, `ancho`, `alto`, `medidas_confirmadas` y `ubicacion` (antes también
+  `tipo_madera` y `accesorios`).
+- Slot nuevo `preferencias`, que llena `action_anotar_preferencias` (un mapeo personalizado: Rasa la ejecuta después
+  de cada mensaje del cliente, también antes de que empiece la solicitud).
+- Salen los slots `tipo_madera`, `madera_id` y `accesorios`, las preguntas de la madera y de los accesorios y el
+  módulo que reconocía las maderas de la base de datos. Las intenciones `elegir_madera` y `agregar_accesorio` y sus
+  entidades se mantienen, para reconocer lo que el cliente nombra y anotarlo.
+- Respuesta nueva `utter_propuesta_de_ventas`.
+- NLU: ejemplos y sinónimos del elevadizo («elevadizo de paneles», «de paneles», «seccional», «levadizo») y ejemplos
+  con aluminio («que sea de aluminio» se leía como la elección de un parque, y habría cortado la solicitud).
+- El catálogo general dice que los portones son corredizos, batientes o elevadizos de paneles, y que la propuesta con
+  la madera, los accesorios y el precio la envía Ventas. Ya no lista maderas.
+- **Reemplaza** lo que la sección 22 dice del asistente («el diseño define el material»: ahora lo aplica el panel de
+  Ventas, y la API lo sigue validando), y los cambios del asistente de la sección 23 («Más de 10 opciones» y «Nombres a
+  medias»), que ya no hacen falta.
+
+**Pendiente del negocio:**
+- **Precios del elevadizo:** cargarlos en Inventario para cada material. Sin ellos, Ventas no puede proponer un
+  elevadizo: no hay material con precio para ese tipo.
+- **Fotos:** hay 3 diseños de corredizo, 2 de batiente y 1 de elevadizo. Para mostrar tres por tipo faltan 1 de
+  batiente y 2 de elevadizo.
+- **Motor del elevadizo:** el catálogo no lo tiene (solo la puerta de ingreso es compatible). Si se vende, hace falta
+  su precio para agregarlo con una migración.
+
+**Figuras:** actualizar el diagrama de actividades de la cotización de un portón (sin las preguntas de madera y
+accesorios; con «armar la propuesta» de Ventas) y el caso de uso «cotizar portón» del cliente y «enviar propuesta» de
+Ventas.
+
+**Cifras nuevas:**
+- **Migraciones:** 15. **Productos:** 11 (3 portones y 8 parques). **Diseños de portón:** 6. **Tipos de portón:** 3.
+- **Pruebas del backend:** 241 en 22 suites (`cotizacion-porton.test.js` reescrita para la propuesta: material,
+  medidas corregidas, detalle largo, plantilla y descuento de la madera elegida por Ventas).
+- **Pruebas del asistente:** 103 (salen las de la pregunta de la madera y de los accesorios; nuevas: los tres tipos,
+  tres diseños por tipo, lo que el cliente nombra y la solicitud sin madera).
+- **NLU:** 20 intenciones y 566 ejemplos. Validación cruzada de 5 particiones: F1 de intenciones **0,892** (mínimo
+  0,85; antes, 0,888) y de entidades 0,901 (antes, 0,898). La más baja es ahora `consultar_productos` (0,765), y
+  `ver_cotizacion` subió a 0,769.
+- **Guía UAT:** 45 casos (UAT-06 a 08, 38, 39 y 42 actualizados; UAT-44 y 45 nuevos).

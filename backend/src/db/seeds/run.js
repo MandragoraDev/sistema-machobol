@@ -15,13 +15,16 @@ const CATEGORIAS = [
 // Madera de ejemplo para poder probar el sistema; reemplázala por las especies reales del aserradero.
 const MADERA_EJEMPLO = { especie: 'Cedro', espesor_pulg: 1, stock_minimo_m2: 20 };
 
-// Tipos de portón. Se cotizan por m² y el precio depende de la madera que elige el cliente (precios_porton).
+// Tipos de portón. Se cotizan por m² y el precio depende de la madera (precios_porton), que propone Ventas. El
+// elevadizo de paneles, desde el 2026-12-23 (en producción lo creó la migración 1793620814000).
 const PORTONES = [
   { nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO' },
   { nombre: 'Portón Batiente', tipo_porton: 'BATIENTE' },
+  { nombre: 'Portón Elevadizo de Paneles', tipo_porton: 'ELEVADIZO' },
 ];
 
-// Precios aprobados por gerencia para la madera de ejemplo (Bs/m²). Los de otras maderas los fija el Admin en el panel.
+// Precios aprobados por gerencia para la madera de ejemplo (Bs/m²). Los de otras maderas, y los del elevadizo, los fija
+// el Admin en el panel.
 const PRECIOS_MADERA_EJEMPLO = { CORREDIZO: 2470, BATIENTE: 2500 };
 
 // Parques infantiles: precio fijo de catálogo (lista de precios de gerencia, 2026-12-02). Las fotos son copias livianas
@@ -129,6 +132,7 @@ async function sembrar(client, admin) {
        ON CONFLICT (nombre) DO NOTHING`,
       ['Portones', p.nombre, p.tipo_porton],
     );
+    if (!PRECIOS_MADERA_EJEMPLO[p.tipo_porton]) continue;
     await client.query(
       `INSERT INTO precios_porton (producto_id, madera_id, precio_m2)
        SELECT p.id, m.id, $2

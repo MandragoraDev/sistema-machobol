@@ -19,7 +19,8 @@ const bs = (texto) => formatearDecimal(texto, 2);
 
 // Los parques del catálogo tienen precio fijo; los portones se cotizan por m² (en el panel) o los cotiza Ventas.
 const esParque = (pedido) => !pedido.producto.tipo_porton;
-// Portón pedido por WhatsApp con el precio que envió Ventas (desde el 2026-12-22): sin desglose por m² ni accesorios.
+// Portón pedido por WhatsApp con la propuesta de Ventas (desde el 2026-12-22; con material, accesorios y su detalle desde
+// el 2026-12-23): un solo renglón al precio de Ventas, sin desglose por m².
 const cotizadoPorVentas = (pedido) => Boolean(pedido.cotizacion);
 
 const conY = (partes) => (partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0]);
@@ -135,6 +136,14 @@ function totales(doc, pedido, y) {
   return y + 44;
 }
 
+/** El detalle que escribió Ventas para este cliente (qué incluye, plazos, otras opciones), con sus saltos de línea. */
+function propuesta(doc, pedido, y) {
+  if (!cotizadoPorVentas(pedido) || !pedido.cotizacion.nota) return y;
+  doc.fillColor(COLOR.primario).font('Helvetica-Bold').fontSize(10).text('Detalle de la propuesta', X, y);
+  doc.fillColor(COLOR.texto).font('Helvetica').fontSize(9).text(latin1(pedido.cotizacion.nota), X, y + 16, { width: ANCHO });
+  return doc.y + 14;
+}
+
 /** Dónde se instala un portón que cotizó Ventas: la dirección que escribió el cliente o la ubicación que envió. */
 function lugarDeInstalacion({ direccion, ubicacion }) {
   if (direccion) return `Lugar de instalación: ${latin1(direccion).replace(/[.\s]+$/, '')}.`;
@@ -146,7 +155,6 @@ function condiciones(doc, pedido, negocio, y) {
   const anticipo = `${String(Number(negocio.anticipo_pct)).replace('.', ',')} %`;
   const porVentas = cotizadoPorVentas(pedido);
   const lineas = [
-    ...(porVentas && pedido.cotizacion.nota ? [`Nota: ${latin1(pedido.cotizacion.nota).replace(/[.\s]+$/, '')}.`] : []),
     porVentas
       ? `Precios en bolivianos (Bs). Cotización válida hasta el ${formatearFecha(pedido.valido_hasta)}. Las medidas son referenciales: se confirman con el asesor y, si cambian, el precio se ajusta.`
       : `Precios en bolivianos (Bs). Es un precio referencial, válido hasta el ${formatearFecha(pedido.valido_hasta)}: el precio final se acuerda con el asesor.`,
@@ -197,6 +205,7 @@ function generarProforma(pedido, negocio) {
     let y = datosCliente(doc, pedido.cliente);
     y = detalle(doc, pedido, y);
     y = totales(doc, pedido, y);
+    y = propuesta(doc, pedido, y);
     condiciones(doc, pedido, negocio, y);
     pie(doc);
     doc.end();

@@ -4,17 +4,16 @@ const env = require('../src/config/env');
 const avisos = require('../src/modules/avisos/avisos.service');
 const graph = require('../src/modules/whatsapp/whatsapp.graph');
 const { esperarPendientes } = require('../src/utils/segundoPlano');
-const { db, describeConBD, reiniciarBD, tokenAdmin, crearCliente, fijarStockCedro, idCedro, crearMaderaConPrecios } = require('./helpers/bd');
+const { db, describeConBD, reiniciarBD, tokenAdmin, crearCliente } = require('./helpers/bd');
 
 afterAll(() => db.pool.end());
 
-// Solicitud de cotización de un portón (el precio lo envía Ventas).
+// Solicitud de cotización de un portón (2026-12-23): tipo, medidas y lugar. La propuesta y el precio los envía Ventas.
 const SOLICITUD = {
   wa_id: '59171234567',
   tipo_porton: 'CORREDIZO',
   ancho_m: 4,
   alto_m: 2.2,
-  accesorios: ['MOTOR_CORREDIZO'],
   direccion: 'Barrio Equipetrol, calle 7 Este #12',
 };
 
@@ -34,7 +33,6 @@ describeConBD('API interna para Rasa', () => {
     await reiniciarBD();
     await crearCliente(SOLICITUD.wa_id);
     await crearCliente('59179999999', 'Otro cliente');
-    SOLICITUD.madera_id = await idCedro();
   });
 
   it('un JWT de usuario, incluso de Admin, no sirve como token de servicio', async () => {
@@ -42,18 +40,19 @@ describeConBD('API interna para Rasa', () => {
     expect(res.status).toBe(401);
   });
 
-  it('GET /catalogo devuelve los portones con sus maderas (sin precios), los parques con el suyo, los diseños y los accesorios', async () => {
+  it('GET /catalogo devuelve los tres tipos de portón (sin maderas ni precios), los parques con el suyo, los diseños y los accesorios', async () => {
     const res = await interna('get', '/catalogo');
     expect(res.status).toBe(200);
-    const cedro = { madera_id: SOLICITUD.madera_id, madera: 'Cedro 1″' };
     const sinCatalogo = { codigo: null, linea: null, descripcion: null, precio_fijo: null, fotos: [] };
     const [portones, parques] = res.body.categorias;
-    // El precio de un portón lo envía Ventas (2026-12-22): el bot no recibe precios por m² ni de accesorios.
+    // La propuesta de un portón (material, accesorios y precio) la arma Ventas (2026-12-23): el bot no recibe maderas ni
+    // precios por m² ni de accesorios.
     expect(portones).toEqual({
       nombre: 'Portones',
       productos: [
-        { ...sinCatalogo, nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2', maderas: [cedro] },
-        { ...sinCatalogo, nombre: 'Portón Batiente', tipo_porton: 'BATIENTE', modo_precio: 'POR_M2', maderas: [cedro] },
+        { ...sinCatalogo, nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2' },
+        { ...sinCatalogo, nombre: 'Portón Batiente', tipo_porton: 'BATIENTE', modo_precio: 'POR_M2' },
+        { ...sinCatalogo, nombre: 'Portón Elevadizo de Paneles', tipo_porton: 'ELEVADIZO', modo_precio: 'POR_M2' },
       ],
     });
     expect(res.body.disenos).toEqual([]);
@@ -87,51 +86,58 @@ describeConBD('API interna para Rasa', () => {
     ]);
   });
 
-  it('POST /solicitudes-porton deja la solicitud para Ventas con el precio sugerido interno, sin devolverle precios al bot', async () => {
+  it('POST /solicitudes-porton deja la solicitud para Ventas, sin madera ni precio y sin devolverle precios al bot', async () => {
     await db.query("UPDATE configuracion_negocio SET whatsapp_avisos = '59170000999'");
     avisos.olvidarAvisos();
     const espia = jest.spyOn(graph, 'enviar');
     try {
       const res = await interna('post', '/solicitudes-porton').send({
-        ...SOLICITUD, accesorios: ['motor_corredizo', 'MOTOR_CORREDIZO'], ubicacion: { lat: -17.7633, lng: -63.1955 },
+        ...SOLICITUD,
+        ubicacion: { lat: -17.7633, lng: -63.1955 },
+        observaciones: 'El cliente mencionó: tajibo, motor.',
       });
       expect(res.status).toBe(201);
       expect(res.body).toEqual({
         codigo: expect.stringMatching(/^MCH-\d{4}-0001$/), estado: 'COTIZACION_SOLICITADA', estado_nombre: 'Cotización solicitada',
       });
 
-      // El cotizador calcula igual el precio por m²: queda como precio sugerido para Ventas, con la madera a descontar.
+      // Sin madera, precio por m² ni montos: la propuesta la arma Ventas (y ahí se fija la madera que se descontará).
       const { rows: [pedido] } = await db.query(
-        `SELECT p.canal, p.area_m2, p.total_exacto, p.total_final, p.precio_cotizado, p.direccion_instalacion,
-                p.ubicacion_lat, p.ubicacion_lng, p.madera_requerida_m2 > 0 AS descontara, p.fuera_ciudad, h.motivo
+        `SELECT p.canal, p.area_m2, p.madera_id, p.precio_m2_aplicado, p.total_exacto, p.total_final, p.precio_cotizado,
+                p.madera_requerida_m2, p.observaciones, p.direccion_instalacion, p.ubicacion_lat, p.ubicacion_lng,
+                p.fuera_ciudad, h.motivo, (SELECT count(*)::int FROM pedido_accesorios pa WHERE pa.pedido_id = p.id) AS accesorios
          FROM pedidos p JOIN historial_pedido h ON h.pedido_id = p.id WHERE p.codigo = $1`,
         [res.body.codigo],
       );
       expect(pedido).toEqual({
         canal: 'WHATSAPP',
         area_m2: '8.8000',
-        total_exacto: '23476.00',
-        total_final: '23476.00',
+        madera_id: null,
+        precio_m2_aplicado: null,
+        total_exacto: '0.00',
+        total_final: '0.00',
         precio_cotizado: null,
+        madera_requerida_m2: '0.0000',
+        observaciones: 'El cliente mencionó: tajibo, motor.',
         direccion_instalacion: SOLICITUD.direccion,
         ubicacion_lat: '-17.763300',
         ubicacion_lng: '-63.195500',
-        descontara: true,
         fuera_ciudad: false,
-        motivo: 'Cotización de portón solicitada por WhatsApp: espera el precio de Ventas',
+        motivo: 'Cotización de portón solicitada por WhatsApp: espera la propuesta de Ventas',
+        accesorios: 0,
       });
 
-      // La encargada recibe la solicitud con el enlace de Google Maps y el precio sugerido.
+      // La encargada recibe la solicitud con lo que mencionó el cliente y el enlace de Google Maps.
       await esperarPendientes();
       const avisosEnviados = espia.mock.calls.filter(([numero]) => numero === '59170000999');
       expect(avisosEnviados).toHaveLength(1);
       const [titulo, detalle] = avisosEnviados[0][1].template.components[0].parameters.map((p) => p.text);
       expect(titulo).toBe('🧾 Nueva solicitud de cotización de portón');
       expect(detalle).toBe(
-        `Pedido ${res.body.codigo} · Juan Pérez (+591 71234567) · Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor `
-          + 'para portón corredizo (medidas referenciales) · Dirección: Barrio Equipetrol, calle 7 Este #12 · Ubicación: '
-          + 'https://www.google.com/maps/search/?api=1&query=-17.7633,-63.1955 · Precio sugerido (interno): 23.476,00 Bs. '
-          + 'Envíale la cotización desde Ventas, en el panel, antes de 24 horas.',
+        `Pedido ${res.body.codigo} · Juan Pérez (+591 71234567) · Portón Corredizo de 4,00 × 2,20 m (medidas referenciales) · `
+          + 'El cliente mencionó: tajibo, motor · Dirección: Barrio Equipetrol, calle 7 Este #12 · Ubicación: '
+          + 'https://www.google.com/maps/search/?api=1&query=-17.7633,-63.1955. '
+          + 'Arma la propuesta (material, accesorios y precio) y envíasela desde Ventas, en el panel, antes de 24 horas.',
       );
     } finally {
       espia.mockRestore();
@@ -178,11 +184,27 @@ describeConBD('API interna para Rasa', () => {
     expect(sinLugar.body.detalles).toEqual([{ campo: 'direccion', mensaje: 'Falta la ubicación o la dirección de la instalación' }]);
   });
 
-  it('POST /solicitudes-porton exige la madera', async () => {
-    const { madera_id, ...sinMadera } = SOLICITUD;
-    const res = await interna('post', '/solicitudes-porton').send(sinMadera);
-    expect(res.status).toBe(400);
-    expect(res.body.detalles).toEqual([{ campo: 'madera_id', mensaje: 'Elige la madera' }]);
+  it('POST /solicitudes-porton ya no recibe la madera ni los accesorios: los propone Ventas', async () => {
+    const res = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, madera_id: 1, accesorios: ['MOTOR_CORREDIZO'] });
+    expect(res.status).toBe(201);
+    const { body: pedido } = await request(app).get(`/api/pedidos/${res.body.codigo}`).set('Authorization', `Bearer ${await tokenAdmin()}`);
+    expect(pedido).toMatchObject({ madera: null, adicionales: [], precio_m2: null });
+  });
+
+  it('POST /solicitudes-porton acepta el portón elevadizo de paneles, con su diseño', async () => {
+    await db.query(
+      `INSERT INTO disenos_porton (codigo, tipo_porton, nombre, fotos) VALUES
+         ('ELEVADIZO_PANELES', 'ELEVADIZO', 'Paneles color madera', ARRAY['portones/elevadizo-paneles-1.jpg'])`,
+    );
+    const res = await interna('post', '/solicitudes-porton')
+      .send({ ...SOLICITUD, tipo_porton: 'ELEVADIZO', diseno: 'ELEVADIZO_PANELES', ancho_m: 3, alto_m: 2.4 });
+    expect(res.status).toBe(201);
+    const { body: pedido } = await request(app).get(`/api/pedidos/${res.body.codigo}`).set('Authorization', `Bearer ${await tokenAdmin()}`);
+    expect(pedido).toMatchObject({
+      producto: { nombre: 'Portón Elevadizo de Paneles', tipo_porton: 'ELEVADIZO' },
+      diseno: { codigo: 'ELEVADIZO_PANELES', nombre: 'Paneles color madera', material: null, fotos: ['/portones/elevadizo-paneles-1.jpg'] },
+      area_m2: '7.2000',
+    });
   });
 
   it('POST /solicitudes-porton responde 404 si el wa_id no es de un cliente registrado', async () => {
@@ -195,9 +217,7 @@ describeConBD('API interna para Rasa', () => {
     ['más de 2 decimales en una medida', { alto_m: 2.205 }],
     ['una medida fuera del rango del cotizador', { ancho_m: 25 }],
     ['un wa_id que no es un número de WhatsApp', { wa_id: '+591 71234567' }],
-    ['un accesorio que no existe', { accesorios: ['ALARMA'] }],
-    ['el antiguo recargo de transporte (retirado) pedido como accesorio', { accesorios: ['TRANSPORTE_VIATICOS'] }],
-    ['un motor incompatible con el tipo de portón', { accesorios: ['MOTOR_BATIENTE'] }],
+    ['una medida menor a 30 cm', { alto_m: 0.2 }],
     ['una ubicación fuera de rango', { ubicacion: { lat: -100, lng: -63.2 } }],
     ['una dirección demasiado corta', { direccion: 'ab' }],
     ['un código de diseño inválido', { diseno: 'clásico moderno' }],
@@ -210,55 +230,8 @@ describeConBD('API interna para Rasa', () => {
     expect((await interna('post', '/cotizaciones').send(SOLICITUD)).status).toBe(404);
   });
 
-  it('GET /maderas ofrece solo los nombres de las maderas del tipo de portón: ni precios ni stock', async () => {
-    await fijarStockCedro(0);
-    const tajibo = await crearMaderaConPrecios({ especie: 'tajibo', espesor: 30, stock: 659.4877, precios: { CORREDIZO: 2900 } });
-    const tajiboGrueso = await crearMaderaConPrecios({ especie: 'tajibo', espesor: 40, precios: { CORREDIZO: 3100 } });
-
-    const res = await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO', ancho_m: 4, alto_m: 2.2 });
-    expect(res.status).toBe(200);
-    // El espesor solo se nombra si la especie se repite.
-    expect(res.body.map((m) => [m.id, m.nombre])).toEqual([
-      [SOLICITUD.madera_id, 'Cedro'], [tajibo, 'Tajibo 30″'], [tajiboGrueso, 'Tajibo 40″'],
-    ]);
-    // El precio lo envía Ventas y el stock es información interna (aunque el Cedro esté agotado, se ofrece igual).
-    for (const madera of res.body) {
-      expect(Object.keys(madera).sort()).toEqual(['especie', 'espesor_pulg', 'id', 'material', 'nombre']);
-    }
-    expect((await interna('get', '/maderas').query({ tipo_porton: 'LEVADIZO' })).status).toBe(400);
-    await db.query('DELETE FROM precios_porton WHERE madera_id IN ($1, $2)', [tajibo, tajiboGrueso]);
-  });
-
-  it('el diseño define el material: uno de aluminio solo se hace en aluminio y uno de madera, en madera', async () => {
-    const aluminio = await crearMaderaConPrecios({ especie: 'Aluminio', material: 'ALUMINIO', precios: { CORREDIZO: 3500 } });
-    await db.query(
-      `INSERT INTO disenos_porton (codigo, tipo_porton, nombre, material) VALUES
-         ('CORREDIZO_ALU', 'CORREDIZO', 'Vertical de aluminio', 'ALUMINIO'),
-         ('CORREDIZO_RUSTICO', 'CORREDIZO', 'Rústico', 'MADERA')`,
-    );
-    const materiales = async (diseno) => (await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO', diseno })).body;
-
-    expect(await materiales('CORREDIZO_ALU')).toEqual([
-      { id: aluminio, nombre: 'Aluminio', especie: 'Aluminio', espesor_pulg: '1.00', material: 'ALUMINIO' },
-    ]);
-    expect((await materiales('corredizo_rustico')).map((m) => m.nombre)).toEqual(['Cedro']);
-    expect((await materiales(undefined)).map((m) => m.nombre)).toEqual(['Aluminio', 'Cedro']); // «Otro diseño»
-    expect((await interna('get', '/maderas').query({ tipo_porton: 'BATIENTE', diseno: 'CORREDIZO_ALU' })).status).toBe(404);
-
-    // La solicitud también lo exige: el diseño de aluminio no se hace en cedro.
-    const enCedro = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'CORREDIZO_ALU' });
-    expect(enCedro.status).toBe(400);
-    expect(enCedro.body.error).toBe('El diseño «Vertical de aluminio» es de aluminio: no se hace en Cedro 1″.');
-    const enAluminio = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, diseno: 'CORREDIZO_ALU', madera_id: aluminio });
-    expect(enAluminio.status).toBe(201);
-    await esperarPendientes();
-
-    // El aluminio va sin espesor en el pedido y en la proforma no dice «de madera».
-    const { body: pedido } = await request(app)
-      .get(`/api/pedidos/${enAluminio.body.codigo}`)
-      .set('Authorization', `Bearer ${await tokenAdmin()}`);
-    expect(pedido.madera).toMatchObject({ nombre: 'Aluminio', material: 'ALUMINIO' });
-    await db.query('DELETE FROM precios_porton WHERE madera_id = $1', [aluminio]);
+  it('el bot ya no ofrece maderas: GET /maderas no existe', async () => {
+    expect((await interna('get', '/maderas').query({ tipo_porton: 'CORREDIZO' })).status).toBe(404);
   });
 
   it('GET /negocio devuelve los datos que responde el bot, sin el número del encargado', async () => {
@@ -316,9 +289,9 @@ describeConBD('API interna para Rasa', () => {
       expect(avisosEnviados).toHaveLength(1);
       const [titulo, detalle] = avisosEnviados[0][1].template.components[0].parameters.map((p) => p.text);
       expect(titulo).toBe('🙋 Un cliente pide hablar con un asesor');
-      // El último pedido es un portón que espera el precio: el aviso (al personal) muestra el sugerido, como tal.
+      // El último pedido es un portón que espera la propuesta de Ventas: todavía no tiene precio.
       expect(detalle).toMatch(
-        /^Juan Pérez \(\+591 71234567\) · Consulta: «me gustaría cotizar un parque» · Último pedido MCH-\d{4}-\d{4} \(Cotización solicitada\): Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor para portón corredizo, por cotizar \(sugerido 23\.476,00 Bs\)\.$/,
+        /^Juan Pérez \(\+591 71234567\) · Consulta: «me gustaría cotizar un parque» · Último pedido MCH-\d{4}-\d{4} \(Cotización solicitada\): Portón Corredizo de 4,00 × 2,20 m, por cotizar\.$/,
       );
     } finally {
       espia.mockRestore();

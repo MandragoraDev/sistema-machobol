@@ -1,8 +1,10 @@
-"""Solicitud de cotización de un portón (pedido del dueño, 2026-12-22): diseños, lugar de la instalación y el resumen.
+"""Solicitud de cotización de un portón (pedidos del dueño, 2026-12-22 y 2026-12-23): diseños, lugar de la instalación
+y el resumen.
 
-El bot no da precios de portones. Arma la solicitud con el diseño del catálogo (si hay diseños cargados para ese tipo),
-las medidas referenciales, la madera, los accesorios y dónde se instala; la encargada de ventas la revisa y le envía al
-cliente la proforma con el precio por este chat. Los diseños salen del catálogo del backend, con sus fotos.
+El bot no da precios de portones ni pregunta la madera o los accesorios. Arma la solicitud con el tipo (corredizo,
+batiente o elevadizo de paneles), el diseño del catálogo (si hay diseños cargados para ese tipo), las medidas
+referenciales y dónde se instala; la encargada de ventas arma la propuesta (material, accesorios y precio) y se la envía
+al cliente en la proforma por este chat. Los diseños salen del catálogo del backend, con sus fotos.
 """
 import json
 import re
@@ -15,8 +17,11 @@ Diseno = Dict[str, Any]
 
 # El cliente quiere un diseño que no está en el catálogo: se conversa con el asesor.
 OTRO_DISENO = "OTRO"
-# Tarjetas que se envían de una vez: WhatsApp limita los mensajes seguidos a un mismo cliente (ver parques.MAX_TARJETAS).
-MAX_TARJETAS = 6
+# Cómo se nombra cada tipo en los mensajes ("Portón elevadizo de paneles").
+NOMBRE_TIPO = {"corredizo": "corredizo", "batiente": "batiente", "elevadizo": "elevadizo de paneles"}
+# Diseños que se muestran por tipo: tres, como pidió el dueño. Así también se respeta el límite de WhatsApp a los
+# mensajes seguidos a un mismo cliente (ver parques.MAX_TARJETAS).
+MAX_TARJETAS = 3
 BOTON_OTRO_DISENO = {"title": "Otro diseño", "payload": '/elegir_diseno{"diseno": "OTRO"}'}
 _OTRO = r"\b(otro|otra|propio|propia|mio|mia|diferente|distinto|a mi gusto|ninguno de esos|personalizado)\b"
 
@@ -131,22 +136,21 @@ def mensaje_solicitud(
     diseno: Optional[Diseno],
     ancho: Any,
     alto: Any,
-    madera: Optional[str],
-    accesorios: List[str],
+    preferencias: List[str],
     ubicacion: Dict[str, Any],
 ) -> str:
-    """Resumen de la solicitud para el cliente: qué pidió y cuándo le llega el precio. Sin líneas en blanco: el canal REST
-    de Rasa parte el texto en varios mensajes en cada "\\n\\n"."""
-    porton = f"Portón {tipo}" + (f" «{diseno['nombre']}»" if diseno else "")
+    """Resumen de la solicitud para el cliente: qué pidió y cuándo le llega la propuesta. Sin líneas en blanco: el canal
+    REST de Rasa parte el texto en varios mensajes en cada "\\n\\n"."""
+    porton = f"Portón {NOMBRE_TIPO.get(tipo, tipo)}" + (f" «{diseno['nombre']}»" if diseno else "")
     lineas = [
         f"¡Listo! Registré su solicitud de cotización *{codigo}*:",
         f"• {porton} de {formatear_metros(ancho)} m × {formatear_metros(alto)} m (medidas referenciales)",
+        f"• Instalación: {describir_lugar(ubicacion)}",
     ]
-    if madera:
-        lineas.append(f"• Material: {madera}")
-    lineas.append(f"• Con {' y '.join(accesorios)}" if accesorios else "• Sin accesorios")
-    lineas.append(f"• Instalación: {describir_lugar(ubicacion)}")
+    if preferencias:
+        lineas.append(f"• Le paso a ventas lo que me comentó: {', '.join(preferencias)}")
     lineas.append(
-        "Nuestra encargada de ventas la revisará y le enviará la proforma con el precio por este chat en menos de 24 horas."
+        "Nuestra encargada de ventas le enviará por este chat, en menos de 24 horas, la proforma con su propuesta: "
+        "la madera, los accesorios y el precio."
     )
     return "\n".join(lineas)

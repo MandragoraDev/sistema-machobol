@@ -1,6 +1,6 @@
 const METROS = new Intl.NumberFormat('es-BO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const TIPO = { CORREDIZO: 'Corredizo', BATIENTE: 'Batiente' };
+const TIPO = { CORREDIZO: 'Corredizo', BATIENTE: 'Batiente', ELEVADIZO: 'Elevadizo' };
 
 /**
  * Qué se pidió, en una línea: "Corredizo · Cedro 1″ · 4,00 × 2,20 m" para un portón (se cotiza por medidas) o

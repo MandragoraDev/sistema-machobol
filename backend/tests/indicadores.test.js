@@ -101,7 +101,7 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     await mensaje(b, 'OUT', '11:30:01', texto('Disculpe, en este momento no puedo responderle. Ya avisé a un asesor'));
     codigos.p2 = (await pedidosService.crearPedidoParque('MINI_KINDER', { clienteId: b.id, canal: 'WHATSAPP' })).codigo;
     await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:31:00-04:00' WHERE codigo = $1", [codigos.p2]);
-    // Beto también pidió un portón (sin precio en el bot): Ventas le envió la cotización a las 12:00, 1 h después del
+    // Beto también pidió un portón (sin precio en el bot): Ventas le envió su propuesta a las 12:00, 1 h después del
     // inicio de su conversación. Si estaba fuera de las 24 h, la proforma sale recién cuando él toca «Ver proforma».
     codigos.p6 = (await pedidosService.crearSolicitudPorton(
       { ...porton, direccion: 'Barrio Hamacas, calle 5' },
@@ -110,6 +110,7 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:32:00-04:00' WHERE codigo = $1", [codigos.p6]);
     await db.query(
       `UPDATE pedidos SET precio_cotizado = 22000, total_final = 22000, cotizado_en = '2026-11-20T12:00:00-04:00',
+         madera_id = (SELECT id FROM inventario_madera WHERE especie = 'Cedro'), precio_m2_aplicado = 2470,
          estado_id = (SELECT id FROM estados_pedido WHERE codigo = 'COTIZADO')
        WHERE codigo = $1`,
       [codigos.p6],

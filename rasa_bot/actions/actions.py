@@ -1,5 +1,6 @@
-"""Acciones del asistente: catálogo, consultas generales, solicitud de cotización de portones (el precio lo envía Ventas),
-cotización de parques, solicitud de reunión y estado de los pedidos."""
+"""Acciones del asistente: catálogo, consultas generales, solicitud de cotización de portones (tipo, diseño, medidas y
+lugar; la propuesta con el material y el precio la envía Ventas), cotización de parques, solicitud de reunión y estado de
+los pedidos."""
 import json
 import logging
 import re
@@ -13,7 +14,6 @@ from rasa_sdk.types import DomainDict
 
 from . import backend, no_entendidos, parques, portones
 from .formato import formatear_bs, formatear_fecha, formatear_metros
-from .maderas import buscar_madera, material_nombrado, nombre_material, parecidas, por_material
 from .negocio import consulta_previa, describir_pedido, describir_pedidos, mensaje_asesor, responder
 from .medidas import (
     MEDIDA_MAXIMA,
@@ -26,9 +26,7 @@ from .medidas import (
 
 logger = logging.getLogger(__name__)
 
-SLOTS_COTIZACION = [
-    "tipo_porton", "diseno", "ancho", "alto", "medidas_confirmadas", "tipo_madera", "madera_id", "accesorios", "ubicacion",
-]
+SLOTS_COTIZACION = ["tipo_porton", "diseno", "ancho", "alto", "medidas_confirmadas", "ubicacion", "preferencias"]
 SLOTS_PEDIDO = ["pedido_codigo", "pedido_confirmado", "preferencia_reunion"]
 # Estados del pedido que ve el asistente: un portón que espera el precio de Ventas, y uno ya cotizado.
 POR_COTIZAR = "COTIZACION_SOLICITADA"
@@ -41,18 +39,16 @@ PREGUNTA_REUNION = (
     "¿Agendamos una reunión con un asesor para acordar los detalles y la forma de pago? La reunión no tiene costo."
 )
 
-# Valor canónico de la entidad `accesorio` (sinónimos en data/nlu.yml) → prefijo de su código en el
-# catálogo y título de su botón. Qué accesorio corresponde a cada tipo de portón lo decide el catálogo.
-FAMILIAS_ACCESORIO = {
-    "motor": {"prefijo": "MOTOR", "boton": "Motor"},
-    "puerta_ingreso": {"prefijo": "PUERTA_INGRESO", "boton": "Puerta de ingreso"},
-}
-BOTON_NINGUNO = {"title": "Ninguno", "payload": "/negar"}
-# Con 4 opciones, WhatsApp las muestra como lista: "Motor", "Puerta de ingreso", "Motor y puerta" y "Ninguno".
-BOTON_AMBOS = {"title": "Motor y puerta", "payload": '/agregar_accesorio{"accesorio": "ambos"}'}
-# Filas de una lista de WhatsApp (MAX_FILAS_LISTA en backend/src/modules/whatsapp/whatsapp.mensajes.js): con más
-# opciones llegan como texto, sin botones.
-MAX_OPCIONES_LISTA = 10
+# Valor canónico de la entidad `accesorio` (sinónimos en data/nlu.yml) → cómo se anota para Ventas. El bot no pregunta
+# la madera ni los accesorios (2026-12-23): si el cliente los nombra, los anota y Ventas los propone en la proforma.
+FAMILIAS_ACCESORIO = {"motor": "motor", "puerta_ingreso": "puerta de ingreso"}
+# Intenciones de un portón: con ellas (o durante la solicitud) se anota la madera o el accesorio que el cliente nombre.
+INTENCIONES_PORTON = {"cotizar_porton", "informar_medidas", "elegir_tipo_porton", "elegir_madera", "agregar_accesorio"}
+# El cliente pide una madera o un accesorio que el modelo no separa ("de palo santo"): se anota lo que escribió.
+INTENCIONES_PREFERENCIA = {"elegir_madera", "agregar_accesorio"}
+MAX_PREFERENCIA = 60
+# Lo que llega a Ventas en las observaciones de la solicitud (el backend admite 500 caracteres).
+MAX_OBSERVACIONES = 480
 # "Ambos", "los dos", "todo": el cliente quiere los dos accesorios.
 AMBOS = r"\b(ambos|ambas|los dos|las dos|todos|todo eso|motor y puerta)\b"
 # "¿Dónde están?", "mándeme su ubicación": pregunta por la del negocio, no envía la suya.
@@ -92,6 +88,8 @@ def _normalizar_tipo(valor: Any) -> Optional[Text]:
         return "corredizo"
     if re.search(r"bati|abat|hoja|abrir|bisagra", texto):
         return "batiente"
+    if re.search(r"elev|levadi|panel|seccional", texto):
+        return "elevadizo"
     return None
 
 
@@ -103,7 +101,7 @@ def _normalizar_accesorios(valor: Any) -> List[Text]:
     for elemento in valor if isinstance(valor, list) else [valor]:
         texto = normalizar_texto(str(elemento))
         if re.search(AMBOS, texto):
-            # Botón "Motor y puerta" o "los dos": todas las familias (después se filtra lo compatible con el portón).
+            # "Motor y puerta", "los dos": las dos familias.
             return list(FAMILIAS_ACCESORIO)
         if texto in FAMILIAS_ACCESORIO:
             familia = texto
@@ -116,24 +114,6 @@ def _normalizar_accesorios(valor: Any) -> List[Text]:
         if familia not in familias:
             familias.append(familia)
     return familias
-
-
-def _accesorios_compatibles(catalogo: Dict[Text, Any], tipo: Optional[Text]) -> Dict[Text, Dict[Text, Any]]:
-    """Familia → accesorio del catálogo compatible con el tipo de portón."""
-    tipo_catalogo = tipo.upper() if tipo else None
-    compatibles = {}
-    for familia, datos in FAMILIAS_ACCESORIO.items():
-        for accesorio in catalogo["accesorios"]:
-            codigo = accesorio["codigo"]
-            es_de_la_familia = codigo == datos["prefijo"] or codigo.startswith(datos["prefijo"] + "_")
-            if (
-                accesorio["tipo_adicional"] == "ACCESORIO"
-                and es_de_la_familia
-                and accesorio["tipo_porton_compatible"] in (None, tipo_catalogo)
-            ):
-                compatibles[familia] = accesorio
-                break
-    return compatibles
 
 
 def _medidas(tracker: Tracker) -> Tuple[Any, Any]:
@@ -176,62 +156,48 @@ def _validar_medida(slot: Text, valor: Any, dispatcher: CollectingDispatcher, tr
 
 
 def _detalle_producto(producto: Dict[Text, Any]) -> Text:
-    """Precio fijo, o en qué maderas se fabrica un portón: su precio lo envía Ventas (el bot no conoce precios de portones)."""
+    """Precio fijo, o "a medida": la propuesta de un portón (material y precio) la envía Ventas."""
     if producto["modo_precio"] == "FIJO":
         return f"{formatear_bs(producto['precio_fijo'])} Bs"
-    maderas = [m["madera"] for m in producto.get("maderas", [])]
-    if not maderas:
-        return "a medida"
-    return f"a medida, en {', '.join(maderas[:-1])} o {maderas[-1]}" if len(maderas) > 1 else f"a medida, en {maderas[0]}"
+    return "a medida"
 
 
-def _payload_accesorio(familia: Text) -> Text:
-    return "/agregar_accesorio" + json.dumps({"accesorio": familia})
+def _es_direccion(tracker: Tracker) -> bool:
+    """El cliente está escribiendo la dirección de la instalación: sus números y palabras ("calle 21", "frente a la
+    puerta del mercado", "calle Los Cedros") no son medidas, accesorios ni maderas."""
+    return tracker.get_slot("requested_slot") == "ubicacion" and bool(
+        portones.direccion_escrita(tracker.latest_message.get("text"), _intent(tracker))
+    )
 
 
-def _payload_madera(madera: Dict[Text, Any]) -> Text:
-    return "/elegir_madera" + json.dumps({"tipo_madera": madera["nombre"]})
+def _preferencias_nuevas(tracker: Tracker) -> List[Text]:
+    """Lo que el cliente nombró en su último mensaje sobre la madera ("tajibo") o los accesorios ("con motor") y todavía
+    no estaba anotado. Si pidió una madera o un accesorio que el modelo no separa, lo que escribió, entre comillas."""
+    entidades = tracker.latest_message.get("entities", [])
+    maderas = [
+        str(e["value"]).strip().lower()
+        for e in entidades
+        if e.get("entity") == "tipo_madera" and str(e.get("value") or "").strip()
+    ]
+    familias = _normalizar_accesorios([e.get("value") for e in entidades if e.get("entity") == "accesorio"])
+    nombradas = maderas + [FAMILIAS_ACCESORIO[f] for f in familias]
+    texto = " ".join((tracker.latest_message.get("text") or "").split())
+    if not nombradas and _intent(tracker) in INTENCIONES_PREFERENCIA and texto and not texto.startswith("/"):
+        recortado = texto if len(texto) <= MAX_PREFERENCIA else texto[: MAX_PREFERENCIA - 1].rstrip() + "…"
+        nombradas = [f"«{recortado}»"]
+    previas = {normalizar_texto(p) for p in tracker.get_slot("preferencias") or []}
+    return [p for p in dict.fromkeys(nombradas) if normalizar_texto(p) not in previas]
 
 
-def _boton_material(material: Text, opciones: List[Dict[Text, Any]]) -> Dict[Text, Text]:
-    """Botón de un material: con una sola opción (el aluminio) la elige; con varias, el bot pregunta cuál."""
-    if len(opciones) == 1:
-        return {"title": opciones[0]["nombre"], "payload": _payload_madera(opciones[0])}
-    return {"title": nombre_material(material), "payload": "/elegir_madera" + json.dumps({"tipo_madera": nombre_material(material)})}
-
-
-def _textos_madera(tracker: Tracker) -> List[Any]:
-    """Lo que dijo el cliente sobre la madera en su último mensaje: la entidad tipo_madera y el texto completo."""
-    entidades = [e.get("value") for e in tracker.latest_message.get("entities", []) if e.get("entity") == "tipo_madera"]
-    return [*entidades, tracker.latest_message.get("text")]
-
-
-def _material_elegido(tracker: Tracker, materiales: List[Text]) -> Optional[Text]:
-    """El material que eligió el cliente sin nombrar una opción: el botón «Madera» o "de madera" en su mensaje."""
-    return next(filter(None, (material_nombrado(t, materiales) for t in _textos_madera(tracker))), None)
-
-
-def _parecidas_nombradas(tracker: Tracker, maderas: List[Dict[Text, Any]]) -> List[Dict[Text, Any]]:
-    """Las opciones que el cliente nombró a medias ("tarara": amarilla y colorada), si son varias."""
-    return next(filter(None, (parecidas(t, maderas) for t in _textos_madera(tracker))), [])
-
-
-async def _maderas_para(tipo: Optional[Text], diseno: Optional[Text] = None) -> List[Dict[Text, Any]]:
-    """Maderas (y aluminio) con precio para el tipo de portón y, si eligió un diseño del catálogo, solo las de su
-    material. Si aún no se sabe el tipo, las de cualquier tipo."""
-    if tipo:
-        return await backend.maderas_disponibles(tipo, diseno)
-    maderas: Dict[Any, Dict[Text, Any]] = {}
-    for t in ["corredizo", "batiente"]:
-        for madera in await backend.maderas_disponibles(t):
-            maderas.setdefault(madera["id"], madera)
-    return list(maderas.values())
-
-
-def _diseno_elegido(tracker: Tracker) -> Optional[Text]:
-    """El código del diseño del catálogo que eligió el cliente; None si no eligió o pidió «Otro diseño»."""
-    diseno = tracker.get_slot("diseno")
-    return diseno if isinstance(diseno, str) and diseno.strip() and diseno.upper() != portones.OTRO_DISENO else None
+def _observaciones(diseno: Optional[Dict[Text, Any]], codigo_diseno: Optional[Text], preferencias: List[Text]) -> Optional[Text]:
+    """Notas para Ventas en la solicitud: si quiere otro diseño y lo que comentó sobre la madera o los accesorios."""
+    notas = []
+    if not diseno and codigo_diseno == portones.OTRO_DISENO:
+        notas.append("Quiere otro diseño, que no está en el catálogo: conversarlo con el cliente.")
+    if preferencias:
+        notas.append(f"El cliente mencionó: {', '.join(preferencias)}.")
+    texto = " ".join(notas)
+    return (texto if len(texto) <= MAX_OBSERVACIONES else texto[: MAX_OBSERVACIONES - 1].rstrip() + "…") or None
 
 
 def _mensaje_cotizacion_parque(pedido: Dict[Text, Any]) -> Text:
@@ -315,7 +281,8 @@ class ActionMostrarCatalogo(Action):
             dispatcher.utter_message(text="\n".join(lineas))
             return []
         lineas.append(
-            "El precio de un portón depende del diseño y de las medidas: se lo envía nuestra encargada de ventas. "
+            "Los portones son corredizos, batientes o elevadizos de paneles. Su precio depende del diseño y de las "
+            "medidas: nuestra encargada de ventas le envía la propuesta con la madera, los accesorios y el precio. "
             "¿Le preparo una solicitud de cotización o le muestro los parques?"
         )
         dispatcher.utter_message(
@@ -531,98 +498,9 @@ class ActionPreguntarConfirmacionMedidas(Action):
         return []
 
 
-class ActionPreguntarMadera(Action):
-    """Ofrece las maderas que hay en la base de datos para ese portón; con un diseño del catálogo, solo las de su
-    material. Sin precios (los envía Ventas) ni stock (es información interna: si falta madera, el pedido queda en
-    revisión de stock y se avisa solo al encargado). Si hay varios materiales y no caben en una lista de WhatsApp
-    (con «Otro diseño»: 10 maderas y el aluminio), pregunta primero el material."""
-
-    def name(self) -> Text:
-        return "action_ask_tipo_madera"
-
-    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
-        tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
-        diseno = _diseno_elegido(tracker)
-        try:
-            maderas = await backend.maderas_disponibles(tipo, diseno)
-        except backend.ErrorBackend:
-            logger.exception("No se pudieron leer las maderas")
-            dispatcher.utter_message(response="utter_error_backend")
-            return []
-        if not maderas:
-            para = "ese diseño" if diseno else f"portones {tipo}s"
-            dispatcher.utter_message(text=f"Por ahora no tengo materiales para {para}. Un asesor le escribirá en breve.")
-            return []
-        grupos = por_material(maderas)
-        material = _material_elegido(tracker, list(grupos)) if len(grupos) > 1 else None
-        if material:
-            maderas = grupos[material]
-        nombradas = _parecidas_nombradas(tracker, maderas)
-        if nombradas:
-            nombres = [m["nombre"] for m in nombradas]
-            dispatcher.utter_message(
-                text=f"Tenemos {', '.join(nombres[:-1])} y {nombres[-1]}. ¿Cuál prefiere?",
-                buttons=[{"title": m["nombre"], "payload": _payload_madera(m)} for m in nombradas],
-            )
-            return []
-        if not material and len(grupos) > 1 and len(maderas) > MAX_OPCIONES_LISTA:
-            # No caben en una lista de WhatsApp: primero el material y, con «Madera», la lista de maderas.
-            materiales = " o ".join(f"de {nombre_material(m).lower()}" for m in grupos)
-            dispatcher.utter_message(
-                text=f"¿Su portón {tipo} lo quiere {materiales}?",
-                buttons=[_boton_material(m, opciones) for m, opciones in grupos.items()],
-            )
-            return []
-        # Con aluminio entre las opciones (sin diseño o con «Otro diseño»), la pregunta es por el material.
-        solo_madera = all(m.get("material", "MADERA") == "MADERA" for m in maderas)
-        dispatcher.utter_message(
-            text=f"¿En qué {'madera' if solo_madera else 'material'} quiere su portón {tipo}?",
-            buttons=[{"title": m["nombre"], "payload": _payload_madera(m)} for m in maderas],
-        )
-        return []
-
-
-class ActionPreguntarAccesorios(Action):
-    def name(self) -> Text:
-        return "action_ask_accesorios"
-
-    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
-        tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
-        try:
-            compatibles = _accesorios_compatibles(await backend.obtener_catalogo(), tipo)
-        except backend.ErrorBackend:
-            logger.exception("No se pudo leer el catálogo")
-            compatibles = {}
-
-        if not compatibles:  # sin catálogo: los dos accesorios de siempre
-            dispatcher.utter_message(
-                text="¿Desea agregar un motor o una puerta de ingreso peatonal? "
-                "Puede elegir uno, los dos o ninguno.",
-                buttons=[
-                    *({"title": f["boton"], "payload": _payload_accesorio(c)} for c, f in FAMILIAS_ACCESORIO.items()),
-                    BOTON_AMBOS,
-                    BOTON_NINGUNO,
-                ],
-            )
-            return []
-
-        # Sin precios: el precio del portón con sus accesorios lo envía Ventas.
-        lineas = [f"¿Desea agregar algún accesorio a su portón {tipo}?"]
-        lineas += [f"• {a['nombre']}" for a in compatibles.values()]
-        lineas.append("Puede elegir uno, los dos o ninguno.")
-        dispatcher.utter_message(
-            text="\n".join(lineas),
-            buttons=[
-                *({"title": FAMILIAS_ACCESORIO[c]["boton"], "payload": _payload_accesorio(c)} for c in compatibles),
-                *([BOTON_AMBOS] if len(compatibles) > 1 else []),
-                BOTON_NINGUNO,
-            ],
-        )
-        return []
-
-
 class ActionPreguntarUbicacion(Action):
-    """Dónde se instala: la ubicación de WhatsApp o la dirección escrita. Con ella, Ventas incluye el traslado."""
+    """Dónde se instala: la ubicación de WhatsApp o la dirección escrita. Con ella, Ventas incluye el traslado en su
+    propuesta."""
 
     def name(self) -> Text:
         return "action_ask_ubicacion"
@@ -633,6 +511,27 @@ class ActionPreguntarUbicacion(Action):
             "o escríbame la dirección: barrio, calle, número y alguna referencia."
         )
         return []
+
+
+class ActionAnotarPreferencias(Action):
+    """Anota la madera o los accesorios que el cliente nombre por su cuenta ("de tajibo", "con motor"): el bot no los
+    pregunta, Ventas los propone en la proforma y ve lo anotado en las observaciones de la solicitud.
+
+    Es el mapeo personalizado del slot `preferencias` (domain.yml): Rasa la corre después de cada mensaje del cliente,
+    también antes de que empiece el formulario ("un portón de tajibo"). No responde: si el mensaje era solo la madera o
+    el accesorio, las reglas contestan con utter_propuesta_de_ventas."""
+
+    def name(self) -> Text:
+        return "action_anotar_preferencias"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        en_solicitud = tracker.active_loop.get("name") == "formulario_cotizacion"
+        if not (en_solicitud or _intent(tracker) in INTENCIONES_PORTON) or _es_direccion(tracker):
+            return []
+        nuevas = _preferencias_nuevas(tracker)
+        if not nuevas:
+            return []
+        return [SlotSet("preferencias", [*(tracker.get_slot("preferencias") or []), *nuevas])]
 
 
 class ValidarFormularioCotizacion(FormValidationAction):
@@ -658,14 +557,6 @@ class ValidarFormularioCotizacion(FormValidationAction):
             logger.exception("No se pudo leer el catálogo de diseños")
             return False
         return bool(portones.disenos_del_tipo(catalogo, _normalizar_tipo(tracker.get_slot("tipo_porton"))))
-
-    @staticmethod
-    def _es_direccion(tracker: Tracker) -> bool:
-        """El cliente está escribiendo la dirección de la instalación: sus números y palabras ("calle 21", "frente a la
-        puerta del mercado", "calle Los Cedros") no son medidas, accesorios ni maderas."""
-        return tracker.get_slot("requested_slot") == "ubicacion" and bool(
-            portones.direccion_escrita(tracker.latest_message.get("text"), _intent(tracker))
-        )
 
     async def extract_diseno(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> Dict[Text, Any]:
         # El botón envía el código; si el cliente escribe, se busca el nombre del diseño o "otro".
@@ -710,28 +601,9 @@ class ValidarFormularioCotizacion(FormValidationAction):
             return {"diseno": portones.OTRO_DISENO}  # no se traba la solicitud: el diseño se conversa con el asesor
         diseno = portones.buscar_diseno(value, disenos)
         if diseno:
-            return {"diseno": diseno["codigo"], **await self._material_del_diseno(diseno["codigo"], tracker)}
+            return {"diseno": diseno["codigo"]}
         dispatcher.utter_message(text="Ese diseño ya no está en nuestro catálogo. Elija uno de los que le mostré, o «Otro diseño».")
         return {"diseno": None}
-
-    @staticmethod
-    async def _material_del_diseno(codigo: Text, tracker: Tracker) -> Dict[Text, Any]:
-        """El diseño define el material (2026-12-23). Si es de aluminio y hay un solo aluminio, queda elegido y el bot no
-        pregunta el material; si la madera que nombró antes no corresponde al diseño, se borra para preguntarla."""
-        tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
-        if not tipo:
-            return {}
-        try:
-            maderas = await backend.maderas_disponibles(tipo, codigo)
-        except backend.ErrorBackend:
-            logger.exception("No se pudieron leer los materiales del diseño")
-            return {}  # se preguntan después, con su propio aviso de error si sigue fallando
-        if len(maderas) == 1 and maderas[0].get("material") == "ALUMINIO":
-            return {"tipo_madera": maderas[0]["nombre"], "madera_id": maderas[0]["id"]}
-        elegida = tracker.get_slot("madera_id")
-        if elegida is not None and not any(m["id"] == elegida for m in maderas):
-            return {"tipo_madera": None, "madera_id": None}
-        return {}
 
     def validate_ubicacion(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
@@ -746,40 +618,11 @@ class ValidarFormularioCotizacion(FormValidationAction):
     async def extract_alto(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> Dict[Text, Any]:
         return _extraer_medida(tracker, "alto")
 
-    async def extract_accesorios(
-        self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
-    ) -> Dict[Text, Any]:
-        if tracker.get_slot("requested_slot") != "accesorios":
-            return {}
-        nombro_accesorio = any(e.get("entity") == "accesorio" for e in tracker.latest_message.get("entities", []))
-        if not nombro_accesorio and re.search(AMBOS, _texto(tracker)):
-            return {"accesorios": list(FAMILIAS_ACCESORIO)}  # "los dos", "ambos"
-        dijo_ninguno = _intent(tracker) == "negar" or re.search(r"\b(ningun[oa]?|nada|sin accesorios?)\b", _texto(tracker))
-        return {"accesorios": []} if dijo_ninguno and not nombro_accesorio else {}
-
-    async def extract_tipo_madera(
-        self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
-    ) -> Dict[Text, Any]:
-        # Cuando el bot pregunta la madera, reconoce cualquier especie de la base de datos aunque DIET no la extraiga.
-        if tracker.get_slot("requested_slot") != "tipo_madera":
-            return {}
-        if any(e.get("entity") == "tipo_madera" for e in tracker.latest_message.get("entities", [])):
-            return {}
-        try:
-            madera = buscar_madera(
-                tracker.latest_message.get("text"),
-                await _maderas_para(_normalizar_tipo(tracker.get_slot("tipo_porton")), _diseno_elegido(tracker)),
-            )
-        except backend.ErrorBackend:
-            logger.exception("No se pudieron leer las maderas")
-            return {}
-        return {"tipo_madera": madera["nombre"]} if madera else {}
-
     async def validate_tipo_porton(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
         tipo = _normalizar_tipo(value)
-        if self._es_direccion(tracker):
+        if _es_direccion(tracker):
             return {"tipo_porton": _normalizar_tipo(_valor_previo(tracker, "tipo_porton"))}
         if tipo is None:
             # Una entidad dudosa (DIET leyó "dos" como tipo en "tres por dos veinte") no borra el tipo ya elegido.
@@ -789,62 +632,19 @@ class ValidarFormularioCotizacion(FormValidationAction):
             if tracker.get_slot("requested_slot") == "tipo_porton":
                 dispatcher.utter_message(response="utter_tipo_porton_invalido")
             return {"tipo_porton": None}
-        # Si eligió la madera en un mensaje anterior (p. ej. antes que el tipo), debe tener precio para este tipo.
-        # Si la nombró en este mismo mensaje, la revisa validate_tipo_madera.
-        if tracker.get_slot("tipo_madera") and "tipo_madera" not in tracker.slots_to_validate():
-            return {"tipo_porton": tipo, **await self._madera_para(tracker.get_slot("tipo_madera"), tipo, dispatcher)}
         return {"tipo_porton": tipo}
-
-    async def validate_tipo_madera(
-        self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
-    ) -> Dict[Text, Any]:
-        tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
-        # Si el bot no está preguntando la madera y ya había una elegida, una entidad dudosa no la borra ni genera avisos.
-        previa = {"tipo_madera": _valor_previo(tracker, "tipo_madera"), "madera_id": _valor_previo(tracker, "madera_id")}
-        if self._es_direccion(tracker):
-            return previa
-        diseno = _diseno_elegido(tracker)
-        if previa["madera_id"] and tracker.get_slot("requested_slot") != "tipo_madera":
-            resultado = await self._madera_para(value, tipo, dispatcher, avisar=False, diseno=diseno)
-            return resultado if resultado["madera_id"] else previa
-        return await self._madera_para(value, tipo, dispatcher, diseno=diseno)
-
-    @staticmethod
-    async def _madera_para(
-        nombre: Any, tipo: Optional[Text], dispatcher: CollectingDispatcher, avisar: bool = True, diseno: Optional[Text] = None
-    ) -> Dict[Text, Any]:
-        """{tipo_madera, madera_id} si la madera existe y tiene precio para ese tipo de portón (y es del material del
-        diseño elegido); si no, ambos en None."""
-        vacio = {"tipo_madera": None, "madera_id": None}
-        try:
-            maderas = await _maderas_para(tipo, diseno)
-        except backend.ErrorBackend:
-            logger.exception("No se pudieron leer las maderas")
-            dispatcher.utter_message(response="utter_error_backend")
-            return vacio
-        madera = buscar_madera(nombre if isinstance(nombre, str) else None, maderas)
-        if madera:
-            return {"tipo_madera": madera["nombre"], "madera_id": madera["id"]}
-        if not avisar or material_nombrado(nombre, por_material(maderas), exacto=True) or parecidas(nombre, maderas):
-            # Eligió el material (el botón «Madera») o nombró varias a medias ("tarara"): la pregunta siguiente ofrece
-            # solo esas opciones.
-            return vacio
-        opciones = ", ".join(m["nombre"] for m in maderas)
-        porton = " para ese diseño" if diseno else (f" para portones {tipo}s" if tipo else "")
-        dispatcher.utter_message(text=f"No tenemos «{nombre}»{porton}. Trabajamos con: {opciones}." if opciones else "Por ahora no tengo maderas disponibles.")
-        return vacio
 
     def validate_ancho(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
-        if self._es_direccion(tracker):
+        if _es_direccion(tracker):
             return {"ancho": _valor_previo(tracker, "ancho")}
         return _validar_medida("ancho", value, dispatcher, tracker)
 
     def validate_alto(
         self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
-        if self._es_direccion(tracker):
+        if _es_direccion(tracker):
             return {"alto": _valor_previo(tracker, "alto")}
         return _validar_medida("alto", value, dispatcher, tracker)
 
@@ -874,26 +674,11 @@ class ValidarFormularioCotizacion(FormValidationAction):
             return {"ancho": None, "alto": None, "medidas_confirmadas": None}
         return {"medidas_confirmadas": None}
 
-    def validate_accesorios(
-        self, value: Any, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
-    ) -> Dict[Text, Any]:
-        if value is None:
-            return {"accesorios": None}
-        if self._es_direccion(tracker):
-            return {"accesorios": _valor_previo(tracker, "accesorios")}
-        familias = _normalizar_accesorios(value)
-        if value and not familias:
-            dispatcher.utter_message(response="utter_accesorio_desconocido")
-            return {"accesorios": None}
-        if _intent(tracker) == "agregar_accesorio":
-            # "También con puerta": se suma a lo que ya había elegido.
-            previas = _normalizar_accesorios(_valor_previo(tracker, "accesorios"))
-            familias = list(dict.fromkeys(previas + familias))
-        return {"accesorios": familias}
 
 class ActionSolicitarCotizacion(Action):
-    """Envía la solicitud del portón al backend, que la deja para Ventas y avisa a la encargada. El bot no da precio: le
-    confirma al cliente lo que pidió y que la proforma con el precio le llega por este chat en menos de 24 horas."""
+    """Envía la solicitud del portón al backend, que la deja para Ventas y avisa a la encargada. El bot no da precio ni
+    material: le confirma al cliente lo que pidió y que la proforma con la propuesta le llega por este chat en menos de 24
+    horas. Lo que el cliente nombró por su cuenta (una madera, el motor) va en las observaciones, para Ventas."""
 
     def name(self) -> Text:
         return "action_solicitar_cotizacion"
@@ -901,28 +686,22 @@ class ActionSolicitarCotizacion(Action):
     async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
         tipo = _normalizar_tipo(tracker.get_slot("tipo_porton"))
         ancho, alto = _medidas(tracker)
-        familias = _normalizar_accesorios(tracker.get_slot("accesorios"))
         ubicacion = tracker.get_slot("ubicacion") or {}
         codigo_diseno = tracker.get_slot("diseno")
+        preferencias = tracker.get_slot("preferencias") or []
         try:
-            catalogo = await backend.obtener_catalogo()
-            compatibles = _accesorios_compatibles(catalogo, tipo)
-            sin_catalogo = [f for f in familias if f not in compatibles]
-            if sin_catalogo:
-                logger.warning("Accesorios sin equivalente para portón %s: %s", tipo, sin_catalogo)
-            diseno = portones.buscar_diseno(codigo_diseno, portones.disenos_del_tipo(catalogo, tipo))
+            diseno = portones.buscar_diseno(codigo_diseno, portones.disenos_del_tipo(await backend.obtener_catalogo(), tipo))
             solicitud: Dict[Text, Any] = {
                 "wa_id": tracker.sender_id,
                 "tipo_porton": tipo.upper(),
-                "madera_id": tracker.get_slot("madera_id"),
                 "ancho_m": float(ancho),
                 "alto_m": float(alto),
-                "accesorios": [compatibles[f]["codigo"] for f in familias if f in compatibles],
             }
             if diseno:
                 solicitud["diseno"] = diseno["codigo"]
-            elif codigo_diseno == portones.OTRO_DISENO:
-                solicitud["observaciones"] = "Quiere otro diseño, que no está en el catálogo: conversarlo con el cliente."
+            observaciones = _observaciones(diseno, codigo_diseno, preferencias)
+            if observaciones:
+                solicitud["observaciones"] = observaciones
             if ubicacion.get("direccion"):
                 solicitud["direccion"] = ubicacion["direccion"]
             if ubicacion.get("lat") is not None:
@@ -934,12 +713,7 @@ class ActionSolicitarCotizacion(Action):
             dispatcher.utter_message(response="utter_error_backend")
             return [SlotSet("pedido_codigo", None)]
 
-        accesorios = [compatibles[f]["nombre"].lower() for f in familias if f in compatibles]
-        dispatcher.utter_message(
-            text=portones.mensaje_solicitud(
-                pedido["codigo"], tipo, diseno, ancho, alto, tracker.get_slot("tipo_madera"), accesorios, ubicacion
-            )
-        )
+        dispatcher.utter_message(text=portones.mensaje_solicitud(pedido["codigo"], tipo, diseno, ancho, alto, preferencias, ubicacion))
         return [SlotSet(slot, None) for slot in SLOTS_COTIZACION + SLOTS_PEDIDO]
 
 

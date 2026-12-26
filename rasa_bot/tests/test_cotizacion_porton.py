@@ -1,6 +1,7 @@
-"""Pruebas de la solicitud de cotización de portones (pedido del dueño, 2026-12-22): el bot no da precios ni dice si hay
-stock; arma la solicitud (diseño, medidas referenciales, madera, accesorios y ubicación) y Ventas envía la proforma.
-Desde el 2026-12-23 el diseño define el material: uno de aluminio no pregunta el material; uno de madera ofrece maderas.
+"""Pruebas de la solicitud de cotización de portones (pedidos del dueño, 2026-12-22 y 2026-12-23): el bot no da precios
+ni dice si hay stock, y no pregunta la madera ni los accesorios. Arma la solicitud con el tipo (corredizo, batiente o
+elevadizo de paneles), uno de los diseños del catálogo (tres por tipo), las medidas referenciales y la ubicación; lo que
+el cliente nombre de la madera o los accesorios se anota para Ventas, que envía la proforma con su propuesta.
 
 Ejecutar desde rasa_bot/:  .venv\\Scripts\\python -m unittest discover -s tests -v
 """
@@ -15,12 +16,12 @@ from rasa_sdk.executor import CollectingDispatcher
 
 from actions import backend, portones
 from actions.actions import (
+    MAX_PREFERENCIA,
     SLOTS_COTIZACION,
     ActionAceptarCotizacion,
+    ActionAnotarPreferencias,
     ActionMostrarCatalogo,
-    ActionPreguntarAccesorios,
     ActionPreguntarDiseno,
-    ActionPreguntarMadera,
     ActionPreguntarUbicacion,
     ActionRecibirUbicacion,
     ActionSolicitarCotizacion,
@@ -28,6 +29,7 @@ from actions.actions import (
     ValidarFormularioConfirmarPedido,
     ValidarFormularioCotizacion,
     _normalizar_accesorios,
+    _normalizar_tipo,
 )
 
 # Como lo devuelve GET /api/internal/catalogo: sin precios de portones ni de accesorios.
@@ -37,6 +39,8 @@ DISENOS = [
     {"codigo": "MODERNO", "tipo_porton": "CORREDIZO", "nombre": "Moderno", "descripcion": None, "material": "ALUMINIO",
      "fotos": []},
     {"codigo": "RUSTICO", "tipo_porton": "BATIENTE", "nombre": "Rústico", "descripcion": None, "material": None, "fotos": []},
+    {"codigo": "ELEVADIZO_PANELES", "tipo_porton": "ELEVADIZO", "nombre": "Paneles color madera",
+     "descripcion": "Sube y queda bajo el techo.", "material": None, "fotos": ["https://machobol.test/portones/elevadizo-1.jpg"]},
 ]
 ACCESORIOS = [
     {"codigo": "MOTOR_CORREDIZO", "nombre": "Motor para portón corredizo", "tipo_adicional": "ACCESORIO", "tipo_porton_compatible": "CORREDIZO"},
@@ -47,21 +51,17 @@ CATALOGO = {
     "categorias": [{
         "nombre": "Portones",
         "productos": [
-            {"nombre": "Portón Corredizo", "modo_precio": "POR_M2", "tipo_porton": "CORREDIZO", "fotos": [],
-             "maderas": [{"madera_id": 1, "madera": "Cedro 1″"}, {"madera_id": 2, "madera": "Tajibo 1″"}]},
+            {"nombre": "Portón Corredizo", "modo_precio": "POR_M2", "tipo_porton": "CORREDIZO", "fotos": []},
+            {"nombre": "Portón Batiente", "modo_precio": "POR_M2", "tipo_porton": "BATIENTE", "fotos": []},
+            {"nombre": "Portón Elevadizo de Paneles", "modo_precio": "POR_M2", "tipo_porton": "ELEVADIZO", "fotos": []},
         ],
     }],
     "disenos": DISENOS,
     "accesorios": ACCESORIOS,
 }
 SIN_DISENOS = {**CATALOGO, "disenos": []}
-# Como lo devuelve GET /api/internal/maderas: nombres y material, sin precios.
-MADERAS = [
-    {"id": 1, "nombre": "Cedro 1″", "especie": "Cedro", "espesor_pulg": "1.00", "material": "MADERA"},
-    {"id": 2, "nombre": "Tajibo 1″", "especie": "Tajibo", "espesor_pulg": "1.00", "material": "MADERA"},
-]
-ALUMINIO = {"id": 3, "nombre": "Aluminio", "especie": "Aluminio", "espesor_pulg": "1.00", "material": "ALUMINIO"}
 PIN = [{"entity": "latitud", "value": -17.8058}, {"entity": "longitud", "value": -63.2072}]
+FORMULARIO = ["tipo_porton", "diseno", "ancho", "alto", "medidas_confirmadas", "ubicacion"]
 
 
 def tracker(slots, texto="", entidades=None, pregunta=None, intent=None, eventos=None, formulario="formulario_cotizacion"):
@@ -84,66 +84,117 @@ def slots_de(eventos):
     return {e["name"]: e["value"] for e in eventos if e.get("event") == "slot"}
 
 
+class TiposDePorton(unittest.TestCase):
+    def test_los_tres_tipos_y_sus_sinonimos(self):
+        casos = {
+            "corredizo": "corredizo", "corredera": "corredizo", "de riel": "corredizo",
+            "batiente": "batiente", "abatible": "batiente", "de dos hojas": "batiente",
+            "elevadizo": "elevadizo", "Elevadizo de paneles": "elevadizo", "de paneles": "elevadizo",
+            "seccional": "elevadizo", "levadizo": "elevadizo", "elevadiso": "elevadizo",
+        }
+        for texto, tipo in casos.items():
+            self.assertEqual(_normalizar_tipo(texto), tipo, texto)
+        self.assertIsNone(_normalizar_tipo("dos"))
+        self.assertIsNone(_normalizar_tipo(None))
+
+    def test_valida_el_elevadizo_y_rechaza_otro_tipo(self):
+        formulario = ValidarFormularioCotizacion()
+        t = tracker({}, "elevadizo de paneles", pregunta="tipo_porton", intent="elegir_tipo_porton")
+        self.assertEqual(correr(formulario.validate_tipo_porton("elevadizo", CollectingDispatcher(), t, {})),
+                         {"tipo_porton": "elevadizo"})
+        dispatcher = CollectingDispatcher()
+        t = tracker({}, "uno de vidrio", pregunta="tipo_porton", intent="elegir_tipo_porton")
+        self.assertEqual(correr(formulario.validate_tipo_porton("vidrio", dispatcher, t, {})), {"tipo_porton": None})
+        self.assertEqual(dispatcher.messages[0]["response"], "utter_tipo_porton_invalido")
+
+    def test_el_formulario_no_pregunta_la_madera_ni_los_accesorios(self):
+        formulario = ValidarFormularioCotizacion()
+        with con_catalogo():
+            slots = correr(formulario.required_slots(FORMULARIO, CollectingDispatcher(), tracker({"tipo_porton": "elevadizo"}), {}))
+        self.assertEqual(slots, FORMULARIO)
+
+
+class Catalogo(unittest.TestCase):
+    def test_el_catalogo_no_da_precios_ni_maderas_de_portones(self):
+        dispatcher = CollectingDispatcher()
+        with con_catalogo():
+            correr(ActionMostrarCatalogo().run(dispatcher, tracker({}, formulario=None), {}))
+        texto = dispatcher.messages[0]["text"]
+        self.assertIn("• Portón Corredizo: a medida", texto)
+        self.assertIn("• Portón Elevadizo de Paneles: a medida", texto)
+        self.assertIn("corredizos, batientes o elevadizos de paneles", texto)
+        self.assertIn("le envía la propuesta con la madera, los accesorios y el precio", texto)
+        self.assertNotIn("Bs", texto)
+        self.assertNotIn("Cedro", texto)
+
+
 class Accesorios(unittest.TestCase):
     def test_motor_y_puerta_a_la_vez(self):
         self.assertEqual(_normalizar_accesorios("ambos"), ["motor", "puerta_ingreso"])
         self.assertEqual(_normalizar_accesorios(["los dos"]), ["motor", "puerta_ingreso"])
         self.assertEqual(_normalizar_accesorios(["motor", "puerta"]), ["motor", "puerta_ingreso"])
         self.assertEqual(_normalizar_accesorios("motor"), ["motor"])
+        self.assertEqual(_normalizar_accesorios(["rejas"]), [])
 
-    def test_escribir_los_dos_cuando_el_bot_pregunta_los_accesorios(self):
-        formulario = ValidarFormularioCotizacion()
-        for texto in ("los dos", "ambos por favor", "quiero motor y puerta"):
-            resultado = correr(formulario.extract_accesorios(CollectingDispatcher(), tracker({}, texto, pregunta="accesorios"), {}))
-            self.assertEqual(resultado, {"accesorios": ["motor", "puerta_ingreso"]}, texto)
-        resultado = correr(formulario.extract_accesorios(CollectingDispatcher(), tracker({}, "ninguno", pregunta="accesorios"), {}))
-        self.assertEqual(resultado, {"accesorios": []})
 
-    def test_la_pregunta_ofrece_motor_puerta_ambos_y_ninguno_sin_precios(self):
+class Preferencias(unittest.TestCase):
+    """Lo que el cliente nombra de la madera o los accesorios: no se pregunta, se anota para Ventas."""
+
+    def anotar(self, t):
         dispatcher = CollectingDispatcher()
-        with con_catalogo():
-            correr(ActionPreguntarAccesorios().run(dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
-        mensaje = dispatcher.messages[0]
-        self.assertEqual([b["title"] for b in mensaje["buttons"]], ["Motor", "Puerta de ingreso", "Motor y puerta", "Ninguno"])
-        self.assertIn('"ambos"', mensaje["buttons"][2]["payload"])
-        self.assertNotIn("Bs", mensaje["text"])
+        eventos = correr(ActionAnotarPreferencias().run(dispatcher, t, {}))
+        self.assertEqual(dispatcher.messages, [])  # la respuesta la dan las reglas (utter_propuesta_de_ventas)
+        return eventos
 
+    def test_lo_que_nombra_al_pedir_el_porton(self):
+        entidades = [{"entity": "tipo_porton", "value": "corredizo"}, {"entity": "tipo_madera", "value": "Tajibo"},
+                     {"entity": "accesorio", "value": "motor"}]
+        t = tracker({}, "quiero un portón corredizo de tajibo con motor", entidades, intent="cotizar_porton", formulario=None)
+        self.assertEqual(self.anotar(t), [SlotSet("preferencias", ["tajibo", "motor"])])
 
-class SinPreciosNiStock(unittest.TestCase):
-    def test_la_pregunta_por_la_madera_solo_nombra_las_maderas(self):
-        dispatcher = CollectingDispatcher()
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)) as maderas:
-            correr(ActionPreguntarMadera().run(dispatcher, tracker({"tipo_porton": "corredizo", "ancho": 4.0, "alto": 2.2}), {}))
-        maderas.assert_awaited_once_with("corredizo", None)
-        mensaje = dispatcher.messages[0]
-        self.assertEqual(mensaje["text"], "¿En qué madera quiere su portón corredizo?")
-        self.assertEqual([b["title"] for b in mensaje["buttons"]], ["Cedro 1″", "Tajibo 1″"])
+    def test_durante_la_solicitud_suma_sin_repetir(self):
+        t = tracker({"preferencias": ["tajibo"]}, "y con motor y puerta", [{"entity": "accesorio", "value": "ambos"}],
+                    pregunta="ancho", intent="agregar_accesorio")
+        self.assertEqual(self.anotar(t), [SlotSet("preferencias", ["tajibo", "motor", "puerta de ingreso"])])
+        repetida = tracker({"preferencias": ["tajibo"]}, "en Tajibo", [{"entity": "tipo_madera", "value": "Tajibo"}],
+                           pregunta="ancho", intent="elegir_madera")
+        self.assertEqual(self.anotar(repetida), [])
 
-    def test_el_catalogo_no_da_precios_de_portones(self):
-        dispatcher = CollectingDispatcher()
-        with con_catalogo():
-            correr(ActionMostrarCatalogo().run(dispatcher, tracker({}, formulario=None), {}))
-        texto = dispatcher.messages[0]["text"]
-        self.assertIn("• Portón Corredizo: a medida, en Cedro 1″ o Tajibo 1″", texto)
-        self.assertIn("• Motor para portón corredizo", texto)
-        self.assertNotIn("Bs", texto)
-        self.assertIn("se lo envía nuestra encargada de ventas", texto)
+    def test_una_madera_que_el_modelo_no_separa_se_anota_como_la_escribio(self):
+        t = tracker({}, "la  quiero de palo santo", pregunta="alto", intent="elegir_madera")
+        self.assertEqual(self.anotar(t), [SlotSet("preferencias", ["«la quiero de palo santo»"])])
+        larga = tracker({}, "x" * 100, pregunta="alto", intent="elegir_madera")
+        anotada = self.anotar(larga)[0]["value"][0]
+        self.assertEqual(len(anotada), MAX_PREFERENCIA + 2)  # entre comillas
+        self.assertTrue(anotada.endswith("…»"))
+        # Un botón o un mensaje de otra intención sin madera ni accesorio no anota nada.
+        self.assertEqual(self.anotar(tracker({}, "/agregar_accesorio", pregunta="alto", intent="agregar_accesorio")), [])
+        self.assertEqual(self.anotar(tracker({}, "4 por 2", pregunta="ancho", intent="informar_medidas")), [])
+
+    def test_la_direccion_no_es_una_madera(self):
+        t = tracker({}, "calle Los Cedros 12, Equipetrol", [{"entity": "tipo_madera", "value": "cedros"}],
+                    pregunta="ubicacion", intent="elegir_madera")
+        self.assertEqual(self.anotar(t), [])
+
+    def test_fuera_de_un_porton_no_anota(self):
+        t = tracker({}, "el parque de tajibo", [{"entity": "tipo_madera", "value": "tajibo"}],
+                    intent="cotizar_parque", formulario=None)
+        self.assertEqual(self.anotar(t), [])
 
 
 class Disenos(unittest.TestCase):
     def test_solo_se_pregunta_el_diseno_si_hay_disenos_de_ese_tipo(self):
         formulario = ValidarFormularioCotizacion()
-        dominio = ["tipo_porton", "diseno", "ancho", "alto", "medidas_confirmadas", "tipo_madera", "accesorios", "ubicacion"]
         with con_catalogo():
-            con = correr(formulario.required_slots(dominio, CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
+            con = correr(formulario.required_slots(FORMULARIO, CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
         with con_catalogo(SIN_DISENOS):
-            sin = correr(formulario.required_slots(dominio, CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
+            sin = correr(formulario.required_slots(FORMULARIO, CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
         with patch("actions.backend.obtener_catalogo", AsyncMock(side_effect=backend.ErrorBackend("caído"))):
-            caido = correr(formulario.required_slots(dominio, CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
-        self.assertEqual(con, dominio)
+            caido = correr(formulario.required_slots(FORMULARIO, CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
+        self.assertEqual(con, FORMULARIO)
         self.assertNotIn("diseno", sin)
         self.assertNotIn("diseno", caido)  # sin catálogo, la solicitud sigue sin el diseño
-        self.assertEqual(len(sin), len(dominio) - 1)
+        self.assertEqual(len(sin), len(FORMULARIO) - 1)
 
     def test_la_pregunta_muestra_una_tarjeta_por_diseno_del_tipo_y_otro_diseno(self):
         dispatcher = CollectingDispatcher()
@@ -157,6 +208,26 @@ class Disenos(unittest.TestCase):
         self.assertEqual(json.loads(tarjetas[0]["botones"][0]["payload"][len("/elegir_diseno"):]), {"diseno": "CLASICO"})
         self.assertEqual(dispatcher.messages[-1]["buttons"], [portones.BOTON_OTRO_DISENO])
         self.assertNotIn("Bs", json.dumps(dispatcher.messages, ensure_ascii=False))
+
+    def test_muestra_tres_disenos_por_tipo(self):
+        corredizos = [
+            {"codigo": f"C{i}", "tipo_porton": "CORREDIZO", "nombre": f"Diseño {i}", "descripcion": None, "material": None,
+             "fotos": []}
+            for i in range(1, 6)
+        ]
+        dispatcher = CollectingDispatcher()
+        with con_catalogo({**CATALOGO, "disenos": corredizos}):
+            correr(ActionPreguntarDiseno().run(dispatcher, tracker({"tipo_porton": "corredizo"}, pregunta="diseno"), {}))
+        tarjetas = [m["custom"]["tarjeta"]["texto"] for m in dispatcher.messages if m.get("custom")]
+        self.assertEqual(tarjetas, ["*Diseño 1*", "*Diseño 2*", "*Diseño 3*"])
+        self.assertEqual(dispatcher.messages[-1]["buttons"], [portones.BOTON_OTRO_DISENO])
+
+    def test_el_elevadizo_muestra_sus_disenos(self):
+        dispatcher = CollectingDispatcher()
+        with con_catalogo():
+            correr(ActionPreguntarDiseno().run(dispatcher, tracker({"tipo_porton": "elevadizo"}, pregunta="diseno"), {}))
+        self.assertEqual(dispatcher.messages[0]["custom"]["tarjeta"]["texto"], "*Paneles color madera*\nSube y queda bajo el techo.")
+        self.assertIn("portón elevadizo", dispatcher.messages[-1]["text"])
 
     def test_al_repetir_la_pregunta_no_reenvia_las_fotos(self):
         primera = CollectingDispatcher()
@@ -205,122 +276,23 @@ class Disenos(unittest.TestCase):
     def test_valida_que_el_diseno_sea_de_ese_tipo_de_porton(self):
         formulario = ValidarFormularioCotizacion()
         dispatcher = CollectingDispatcher()
-        with con_catalogo(), patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)):
+        with con_catalogo():
             bien = correr(formulario.validate_diseno("CLASICO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
+            aluminio = correr(formulario.validate_diseno("MODERNO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
             otro = correr(formulario.validate_diseno("OTRO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
             batiente = correr(formulario.validate_diseno("RUSTICO", dispatcher, tracker({"tipo_porton": "corredizo"}), {}))
         self.assertEqual(bien, {"diseno": "CLASICO"})
+        self.assertEqual(aluminio, {"diseno": "MODERNO"})  # el material lo propone Ventas: no se pregunta
         self.assertEqual(otro, {"diseno": "OTRO"})
         self.assertEqual(batiente, {"diseno": None})
         self.assertIn("ya no está en nuestro catálogo", dispatcher.messages[0]["text"])
-
-
-class MaterialDelDiseno(unittest.TestCase):
-    def test_un_diseno_de_aluminio_no_pregunta_el_material(self):
-        formulario = ValidarFormularioCotizacion()
-        with con_catalogo(), patch("actions.backend.maderas_disponibles", AsyncMock(return_value=[ALUMINIO])) as maderas:
-            resultado = correr(formulario.validate_diseno("MODERNO", CollectingDispatcher(), tracker({"tipo_porton": "corredizo"}), {}))
-        maderas.assert_awaited_once_with("corredizo", "MODERNO")
-        self.assertEqual(resultado, {"diseno": "MODERNO", "tipo_madera": "Aluminio", "madera_id": 3})
-
-    def test_un_diseno_de_madera_borra_el_aluminio_nombrado_antes(self):
-        formulario = ValidarFormularioCotizacion()
-        con_aluminio = tracker({"tipo_porton": "corredizo", "tipo_madera": "Aluminio", "madera_id": 3})
-        con_tajibo = tracker({"tipo_porton": "corredizo", "tipo_madera": "Tajibo 1″", "madera_id": 2})
-        with con_catalogo(), patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)):
-            borra = correr(formulario.validate_diseno("CLASICO", CollectingDispatcher(), con_aluminio, {}))
-            conserva = correr(formulario.validate_diseno("CLASICO", CollectingDispatcher(), con_tajibo, {}))
-        self.assertEqual(borra, {"diseno": "CLASICO", "tipo_madera": None, "madera_id": None})
-        self.assertEqual(conserva, {"diseno": "CLASICO"})
-
-    def test_la_pregunta_ofrece_solo_el_material_del_diseno(self):
-        con_diseno = CollectingDispatcher()
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)) as maderas:
-            correr(ActionPreguntarMadera().run(con_diseno, tracker({"tipo_porton": "corredizo", "diseno": "CLASICO"}), {}))
-        maderas.assert_awaited_once_with("corredizo", "CLASICO")
-        self.assertEqual(con_diseno.messages[0]["text"], "¿En qué madera quiere su portón corredizo?")
-        # Con «Otro diseño» se ofrecen todos, y con aluminio entre ellos la pregunta es por el material.
-        otro = CollectingDispatcher()
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=[ALUMINIO, *MADERAS])) as maderas:
-            correr(ActionPreguntarMadera().run(otro, tracker({"tipo_porton": "corredizo", "diseno": "OTRO"}), {}))
-        maderas.assert_awaited_once_with("corredizo", None)
-        self.assertEqual(otro.messages[0]["text"], "¿En qué material quiere su portón corredizo?")
-        self.assertEqual([b["title"] for b in otro.messages[0]["buttons"]], ["Aluminio", "Cedro 1″", "Tajibo 1″"])
-
-    def test_no_acepta_aluminio_para_un_diseno_de_madera(self):
-        formulario = ValidarFormularioCotizacion()
-        dispatcher = CollectingDispatcher()
-        t = tracker({"tipo_porton": "corredizo", "diseno": "CLASICO"}, "aluminio", pregunta="tipo_madera")
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=MADERAS)) as maderas:
-            resultado = correr(formulario.validate_tipo_madera("aluminio", dispatcher, t, {}))
-        maderas.assert_awaited_with("corredizo", "CLASICO")
-        self.assertEqual(resultado, {"tipo_madera": None, "madera_id": None})
-        self.assertEqual(dispatcher.messages[0]["text"], "No tenemos «aluminio» para ese diseño. Trabajamos con: Cedro 1″, Tajibo 1″.")
-
-    def test_el_catalogo_nombra_todos_los_materiales(self):
-        catalogo = {**CATALOGO, "categorias": [{"nombre": "Portones", "productos": [{
-            **CATALOGO["categorias"][0]["productos"][0],
-            "maderas": [{"madera_id": 3, "madera": "Aluminio"}, {"madera_id": 1, "madera": "Cedro 1″"}, {"madera_id": 2, "madera": "Tajibo 1″"}],
-        }]}]}
-        dispatcher = CollectingDispatcher()
-        with con_catalogo(catalogo):
-            correr(ActionMostrarCatalogo().run(dispatcher, tracker({}, formulario=None), {}))
-        self.assertIn("• Portón Corredizo: a medida, en Aluminio, Cedro 1″ o Tajibo 1″", dispatcher.messages[0]["text"])
-
-    def test_con_mas_de_diez_opciones_pregunta_primero_el_material(self):
-        # Las 10 maderas de portón del dueño (reunión del 2026-12-23) y el aluminio no caben en una lista de WhatsApp.
-        especies = ["Curupau", "Cuta", "Moradillo", "Paquio", "Roble", "Sirari", "Tajibo", "Tarara amarilla",
-                    "Tarara colorada", "Verdolago"]
-        opciones = [ALUMINIO] + [
-            {"id": 10 + i, "nombre": e, "especie": e, "espesor_pulg": "1.00", "material": "MADERA"} for i, e in enumerate(especies)
-        ]
-        slots = {"tipo_porton": "corredizo", "diseno": "OTRO"}
-        primera = CollectingDispatcher()
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=opciones)):
-            correr(ActionPreguntarMadera().run(primera, tracker(slots, "sí", pregunta="tipo_madera"), {}))
-        self.assertEqual(primera.messages[0]["text"], "¿Su portón corredizo lo quiere de madera o de aluminio?")
-        self.assertEqual(primera.messages[0]["buttons"], [
-            {"title": "Madera", "payload": '/elegir_madera{"tipo_madera": "Madera"}'},
-            {"title": "Aluminio", "payload": '/elegir_madera{"tipo_madera": "Aluminio"}'},
-        ])
-
-        # «Madera» no es una opción: no se avisa nada, y la pregunta siguiente lista solo las maderas (caben en la lista).
-        boton = tracker(slots, '/elegir_madera{"tipo_madera": "Madera"}', [{"entity": "tipo_madera", "value": "Madera"}],
-                        pregunta="tipo_madera")
-        escrito = tracker(slots, "la quiero de madera", pregunta="tipo_madera")
-        validacion, por_boton, por_texto = CollectingDispatcher(), CollectingDispatcher(), CollectingDispatcher()
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=opciones)):
-            resultado = correr(ValidarFormularioCotizacion().validate_tipo_madera("Madera", validacion, boton, {}))
-            correr(ActionPreguntarMadera().run(por_boton, boton, {}))
-            correr(ActionPreguntarMadera().run(por_texto, escrito, {}))
-        self.assertEqual(resultado, {"tipo_madera": None, "madera_id": None})
-        self.assertEqual(validacion.messages, [])
-        for dispatcher in (por_boton, por_texto):
-            self.assertEqual(dispatcher.messages[0]["text"], "¿En qué madera quiere su portón corredizo?")
-            self.assertEqual([b["title"] for b in dispatcher.messages[0]["buttons"]], especies)
-
-    def test_tarara_a_secas_pregunta_cual_de_las_dos(self):
-        tararas = [
-            {"id": 5, "nombre": "Tarara amarilla", "especie": "Tarara amarilla", "espesor_pulg": "1.00", "material": "MADERA"},
-            {"id": 6, "nombre": "Tarara colorada", "especie": "Tarara colorada", "espesor_pulg": "1.00", "material": "MADERA"},
-        ]
-        t = tracker({"tipo_porton": "batiente"}, "de tarara", [{"entity": "tipo_madera", "value": "tarara"}], pregunta="tipo_madera")
-        validacion, pregunta = CollectingDispatcher(), CollectingDispatcher()
-        with patch("actions.backend.maderas_disponibles", AsyncMock(return_value=[*MADERAS, *tararas])):
-            resultado = correr(ValidarFormularioCotizacion().validate_tipo_madera("tarara", validacion, t, {}))
-            correr(ActionPreguntarMadera().run(pregunta, t, {}))
-        # No dice «No tenemos tarara»: pregunta cuál, con solo esas dos.
-        self.assertEqual(resultado, {"tipo_madera": None, "madera_id": None})
-        self.assertEqual(validacion.messages, [])
-        self.assertEqual(pregunta.messages[0]["text"], "Tenemos Tarara amarilla y Tarara colorada. ¿Cuál prefiere?")
-        self.assertEqual([b["title"] for b in pregunta.messages[0]["buttons"]], ["Tarara amarilla", "Tarara colorada"])
 
 
 class Ubicacion(unittest.TestCase):
     def test_la_ubicacion_de_whatsapp_se_toma_en_cualquier_momento(self):
         formulario = ValidarFormularioCotizacion()
         entidades = PIN + [{"entity": "direccion", "value": "Casa Pérez, Urb. Las Palmas"}]
-        for pregunta in ("ubicacion", "tipo_madera", None):
+        for pregunta in ("ubicacion", "ancho", None):
             resultado = correr(formulario.extract_ubicacion(
                 CollectingDispatcher(), tracker({}, "/compartir_ubicacion", entidades, pregunta=pregunta, intent="compartir_ubicacion"), {}
             ))
@@ -334,7 +306,7 @@ class Ubicacion(unittest.TestCase):
             (tracker({}, "Plan 3000, cerca del mercado", pregunta="ubicacion", intent="nlu_fallback"),
              {"ubicacion": {"direccion": "Plan 3000, cerca del mercado"}}),
             (tracker({}, "Los Lotes", pregunta="ubicacion", intent="nlu_fallback"), {"ubicacion": {"direccion": "Los Lotes"}}),
-            (tracker({}, direccion, pregunta="accesorios", intent="informar_medidas"), {}),
+            (tracker({}, direccion, pregunta="medidas_confirmadas", intent="informar_medidas"), {}),
             # Otra cosa, no una dirección: "con motor", un botón, "le mando mi ubicación" sin la ubicación.
             (tracker({}, "con motor", pregunta="ubicacion", intent="agregar_accesorio"), {}),
             (tracker({}, "/hablar_con_asesor", pregunta="ubicacion", intent="hablar_con_asesor"), {}),
@@ -344,26 +316,20 @@ class Ubicacion(unittest.TestCase):
         for t, esperado in casos:
             self.assertEqual(correr(formulario.extract_ubicacion(CollectingDispatcher(), t, {})), esperado, t.latest_message["text"])
 
-    def test_los_numeros_de_la_direccion_no_cambian_las_medidas_ni_la_madera(self):
+    def test_los_numeros_de_la_direccion_no_cambian_las_medidas_ni_el_tipo(self):
         formulario = ValidarFormularioCotizacion()
         eventos = [
             {"event": "slot", "name": "ancho", "value": 4.0},
             {"event": "slot", "name": "alto", "value": 2.2},
             {"event": "slot", "name": "tipo_porton", "value": "corredizo"},
-            {"event": "slot", "name": "accesorios", "value": ["motor"]},
-            {"event": "slot", "name": "tipo_madera", "value": "Cedro 1″"},
-            {"event": "slot", "name": "madera_id", "value": 1},
             {"event": "user", "text": "calle 21 y 3er anillo, casa de rejas"},
         ]
-        t = tracker({"ancho": 21.0, "alto": 3.0, "tipo_porton": "corredizo", "accesorios": ["puerta_ingreso"]},
+        t = tracker({"ancho": 21.0, "alto": 3.0, "tipo_porton": "batiente"},
                     "calle 21 y 3er anillo, casa de rejas", pregunta="ubicacion", intent="informar_medidas", eventos=eventos)
         dispatcher = CollectingDispatcher()
         self.assertEqual(formulario.validate_ancho(21.0, dispatcher, t, {}), {"ancho": 4.0})
         self.assertEqual(formulario.validate_alto(3.0, dispatcher, t, {}), {"alto": 2.2})
-        self.assertEqual(formulario.validate_accesorios(["puerta_ingreso"], dispatcher, t, {}), {"accesorios": ["motor"]})
-        self.assertEqual(correr(formulario.validate_tipo_porton("corredizo", dispatcher, t, {})), {"tipo_porton": "corredizo"})
-        self.assertEqual(correr(formulario.validate_tipo_madera("cedro", dispatcher, t, {})),
-                         {"tipo_madera": "Cedro 1″", "madera_id": 1})
+        self.assertEqual(correr(formulario.validate_tipo_porton("batiente", dispatcher, t, {})), {"tipo_porton": "corredizo"})
         self.assertEqual(dispatcher.messages, [])  # ni "la medida debe estar entre…" ni otros avisos
 
     def test_de_acuerdo_leido_como_aceptar_confirma_las_medidas(self):
@@ -371,7 +337,7 @@ class Ubicacion(unittest.TestCase):
         leido_mal = tracker({}, "de acuerdo", pregunta="medidas_confirmadas", intent="aceptar_cotizacion")
         boton = tracker({}, "/aceptar_cotizacion", [{"entity": "codigo_pedido", "value": "MCH-2026-0050"}],
                         pregunta="medidas_confirmadas", intent="aceptar_cotizacion")
-        otra_pregunta = tracker({}, "de acuerdo", pregunta="accesorios", intent="aceptar_cotizacion")
+        otra_pregunta = tracker({}, "de acuerdo", pregunta="ubicacion", intent="aceptar_cotizacion")
         self.assertEqual(correr(formulario.extract_medidas_confirmadas(CollectingDispatcher(), leido_mal, {})),
                          {"medidas_confirmadas": True})
         self.assertEqual(correr(formulario.extract_medidas_confirmadas(CollectingDispatcher(), boton, {})), {})
@@ -379,10 +345,10 @@ class Ubicacion(unittest.TestCase):
 
     def test_le_mando_mi_ubicacion_durante_la_solicitud_explica_como(self):
         dispatcher = CollectingDispatcher()
-        correr(ActionRecibirUbicacion().run(dispatcher, tracker({}, "le mando mi ubicación", pregunta="accesorios"), {}))
+        correr(ActionRecibirUbicacion().run(dispatcher, tracker({}, "le mando mi ubicación", pregunta="ancho"), {}))
         self.assertEqual(dispatcher.messages[0]["response"], "utter_como_enviar_ubicacion")
         with patch("actions.actions.ActionInformarNegocio.run", AsyncMock(return_value=[])) as informar:
-            correr(ActionRecibirUbicacion().run(CollectingDispatcher(), tracker({}, "mándeme su ubicación", pregunta="accesorios"), {}))
+            correr(ActionRecibirUbicacion().run(CollectingDispatcher(), tracker({}, "mándeme su ubicación", pregunta="ancho"), {}))
         informar.assert_awaited_once()
 
     def test_valida_la_ubicacion(self):
@@ -419,9 +385,13 @@ class Ubicacion(unittest.TestCase):
 
 SOLICITUD = {
     "tipo_porton": "corredizo", "diseno": "CLASICO", "ancho": 5.0, "alto": 2.4, "medidas_confirmadas": True,
-    "tipo_madera": "Cedro 1″", "madera_id": 1, "accesorios": ["motor", "puerta_ingreso"],
     "ubicacion": {"lat": -17.8058, "lng": -63.2072, "direccion": "Urb. Las Palmas, calle 3 #45"},
+    "preferencias": ["tajibo", "motor"],
 }
+AVISO_PROPUESTA = (
+    "Nuestra encargada de ventas le enviará por este chat, en menos de 24 horas, la proforma con su propuesta: "
+    "la madera, los accesorios y el precio."
+)
 
 
 class Solicitud(unittest.TestCase):
@@ -432,40 +402,59 @@ class Solicitud(unittest.TestCase):
             eventos = correr(ActionSolicitarCotizacion().run(dispatcher, tracker(slots, formulario=None), {}))
         return dispatcher, enviar, eventos
 
-    def test_envia_la_solicitud_a_ventas_y_no_da_precio(self):
+    def test_envia_la_solicitud_a_ventas_sin_madera_ni_precio(self):
         dispatcher, enviar, eventos = self.solicitar(SOLICITUD)
         enviar.assert_awaited_once_with({
-            "wa_id": "59170000001", "tipo_porton": "CORREDIZO", "madera_id": 1, "ancho_m": 5.0, "alto_m": 2.4,
-            "accesorios": ["MOTOR_CORREDIZO", "PUERTA_INGRESO"], "diseno": "CLASICO",
+            "wa_id": "59170000001", "tipo_porton": "CORREDIZO", "ancho_m": 5.0, "alto_m": 2.4, "diseno": "CLASICO",
+            "observaciones": "El cliente mencionó: tajibo, motor.",
             "direccion": "Urb. Las Palmas, calle 3 #45", "ubicacion": {"lat": -17.8058, "lng": -63.2072},
         })
         self.assertEqual(dispatcher.messages[0]["text"], "\n".join([
             "¡Listo! Registré su solicitud de cotización *MCH-2026-0050*:",
             "• Portón corredizo «Clásico» de 5,00 m × 2,40 m (medidas referenciales)",
-            "• Material: Cedro 1″",
-            "• Con motor para portón corredizo y puerta de ingreso peatonal",
             "• Instalación: Urb. Las Palmas, calle 3 #45 (y la ubicación que me envió)",
-            "Nuestra encargada de ventas la revisará y le enviará la proforma con el precio por este chat en menos de 24 horas.",
+            "• Le paso a ventas lo que me comentó: tajibo, motor",
+            AVISO_PROPUESTA,
         ]))
-        self.assertEqual(len(dispatcher.messages), 1)  # sin proforma: la envía Ventas con el precio
+        self.assertEqual(len(dispatcher.messages), 1)  # sin proforma: la envía Ventas con su propuesta
         self.assertNotIn("\n\n", dispatcher.messages[0]["text"])
         reiniciados = slots_de(eventos)
         self.assertTrue(all(reiniciados[s] is None for s in SLOTS_COTIZACION))
+        self.assertIn("preferencias", reiniciados)
+
+    def test_un_porton_elevadizo_sin_preferencias(self):
+        slots = {**SOLICITUD, "tipo_porton": "elevadizo", "diseno": "ELEVADIZO_PANELES", "preferencias": None}
+        dispatcher, enviar, _ = self.solicitar(slots)
+        datos = enviar.await_args.args[0]
+        self.assertEqual(datos["tipo_porton"], "ELEVADIZO")
+        self.assertEqual(datos["diseno"], "ELEVADIZO_PANELES")
+        self.assertNotIn("observaciones", datos)
+        texto = dispatcher.messages[0]["text"]
+        self.assertIn("• Portón elevadizo de paneles «Paneles color madera» de 5,00 m × 2,40 m", texto)
+        self.assertNotIn("Le paso a ventas", texto)
+        self.assertTrue(texto.endswith(AVISO_PROPUESTA))
 
     def test_otro_diseno_y_solo_la_ubicacion_de_whatsapp(self):
-        slots = {**SOLICITUD, "diseno": "OTRO", "accesorios": [], "ubicacion": {"lat": -17.8, "lng": -63.2}}
+        slots = {**SOLICITUD, "diseno": "OTRO", "ubicacion": {"lat": -17.8, "lng": -63.2}}
         dispatcher, enviar, _ = self.solicitar(slots)
         datos = enviar.await_args.args[0]
         self.assertNotIn("diseno", datos)
         self.assertNotIn("direccion", datos)
         self.assertEqual(datos["ubicacion"], {"lat": -17.8, "lng": -63.2})
-        self.assertIn("otro diseño", datos["observaciones"])
+        self.assertEqual(datos["observaciones"], "Quiere otro diseño, que no está en el catálogo: conversarlo con el cliente. "
+                                                 "El cliente mencionó: tajibo, motor.")
         self.assertIn("• Portón corredizo de 5,00 m", dispatcher.messages[0]["text"])
-        self.assertIn("• Sin accesorios", dispatcher.messages[0]["text"])
         self.assertIn("• Instalación: la ubicación que me envió", dispatcher.messages[0]["text"])
 
+    def test_las_observaciones_caben_en_lo_que_admite_el_backend(self):
+        slots = {**SOLICITUD, "preferencias": [f"«preferencia número {i} del cliente»" for i in range(40)]}
+        _, enviar, _ = self.solicitar(slots)
+        observaciones = enviar.await_args.args[0]["observaciones"]
+        self.assertLessEqual(len(observaciones), 500)
+        self.assertTrue(observaciones.endswith("…"))
+
     def test_sin_disenos_en_el_catalogo_y_solo_la_direccion(self):
-        slots = {**SOLICITUD, "diseno": None, "ubicacion": {"direccion": "Calle Los Cedros 12, Equipetrol"}}
+        slots = {**SOLICITUD, "diseno": None, "preferencias": [], "ubicacion": {"direccion": "Calle Los Cedros 12, Equipetrol"}}
         _, enviar, _ = self.solicitar(slots, catalogo=SIN_DISENOS)
         datos = enviar.await_args.args[0]
         self.assertNotIn("diseno", datos)

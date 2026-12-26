@@ -6,7 +6,7 @@ const id = z.coerce.number().int().positive();
 const precio = decimal(2, { min: 0.01, max: 9_999_999_999.99, mensaje: 'Ingresa el precio por m² en Bs' }).nullable();
 
 const preciosMadera = z
-  .object({ CORREDIZO: precio, BATIENTE: precio })
+  .object({ CORREDIZO: precio, BATIENTE: precio, ELEVADIZO: precio })
   .partial()
   .refine((cambios) => Object.keys(cambios).length > 0, 'No hay precios que guardar');
 

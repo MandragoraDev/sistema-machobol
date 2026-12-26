@@ -83,6 +83,7 @@ nlu:
       - qué modelos de portones tienen
       - hacen portones de madera?
       - hacen portones [corredizos]{"entity": "tipo_porton", "value": "corredizo"}?
+      - fabrican portones [elevadizos]{"entity": "tipo_porton", "value": "elevadizo"}?
       - cuánto cuesta el metro cuadrado
       - cuál es el precio por metro cuadrado
       - a cómo el metro cuadrado
@@ -206,6 +207,11 @@ nlu:
       - quiero un portón [corredizo](tipo_porton)
       - necesito un portón [batiente](tipo_porton)
       - cotícenme un portón [batiente](tipo_porton) por favor
+      - quiero un portón [elevadizo](tipo_porton)
+      - necesito un portón [elevadizo de paneles]{"entity": "tipo_porton", "value": "elevadizo"} para mi garaje
+      - cuánto cuesta un portón [elevadizo](tipo_porton) de [3](ancho) por [2,40](alto)
+      - cotícenme un portón [seccional]{"entity": "tipo_porton", "value": "elevadizo"} de [2.80](ancho) x [2.20](alto)
+      - quiero un portón [levadizo]{"entity": "tipo_porton", "value": "elevadizo"} para la cochera
       - quiero un portón [corredizo](tipo_porton) de [4](ancho) por [2,20](alto)
       - quiero un portón [corredizo](tipo_porton) de [4](ancho) x [2.20](alto)
       - quiero un portón [corredizo](tipo_porton) de [4](ancho) metros por [2,20](alto) metros
@@ -227,6 +233,8 @@ nlu:
       - cotización de un portón de madera de [mara](tipo_madera) de [3](ancho) x [2](alto)
       - quiero un portón [corredizo](tipo_porton) en [tajibo](tipo_madera) con [motor](accesorio)
       - precio de un portón de [almendrillo](tipo_madera)
+      - quiero un portón de [aluminio](tipo_madera)
+      - cuánto cuesta un portón [corredizo](tipo_porton) de [aluminio](tipo_madera)
       - quiero un portón [corredizo](tipo_porton) de [tres](ancho) por [dos veinte](alto)
       - necesito un portón de [cuatro](ancho) por [dos cincuenta](alto)
       - me gustaría cotizar un portón de [tres](ancho) por [dos](alto)
@@ -309,6 +317,13 @@ nlu:
       - uno [de dos hojas]{"entity": "tipo_porton", "value": "batiente"}
       - prefiero el [corredizo](tipo_porton)
       - mejor uno [batiente](tipo_porton)
+      - [elevadizo](tipo_porton)
+      - el [elevadizo](tipo_porton)
+      - [elevadizo de paneles]{"entity": "tipo_porton", "value": "elevadizo"}
+      - el [de paneles]{"entity": "tipo_porton", "value": "elevadizo"}
+      - prefiero el [elevadizo](tipo_porton)
+      - uno [elevadizo](tipo_porton) por favor
+      - el [seccional]{"entity": "tipo_porton", "value": "elevadizo"}
 
   - intent: elegir_madera
     examples: |
@@ -322,6 +337,10 @@ nlu:
       - prefiero [tajibo](tipo_madera)
       - mejor de [cedro](tipo_madera)
       - que sea de [almendrillo](tipo_madera)
+      - que sea de [aluminio](tipo_madera)
+      - de [aluminio](tipo_madera)
+      - lo quiero en [aluminio](tipo_madera)
+      - mejor de [aluminio](tipo_madera) por favor
       - madera [cuchi](tipo_madera)
       - el de [tajibo](tipo_madera)
       - la de [cedro](tipo_madera) está bien
@@ -641,6 +660,17 @@ nlu:
       - de dos hojas
       - de abrir
 
+  - synonym: elevadizo
+    examples: |
+      - elevadizos
+      - elevadiza
+      - elevadizo de paneles
+      - de paneles
+      - levadizo
+      - levadizos
+      - seccional
+      - seccionales
+
   - synonym: motor
     examples: |
       - motores
@@ -661,9 +691,9 @@ nlu:
       - puerta pequeña
       - ingreso peatonal
 
-  # Maderas comunes en Bolivia: ayudan a DIET a reconocer la entidad. Las que se ofrecen salen de la base de datos,
-  # y las acciones reconocen también las que no estén en esta lista. Incluye las que usa el negocio (reunión del
-  # 2026-12-23) y el aluminio, que el bot pregunta junto con las maderas.
+  # Maderas comunes en Bolivia: ayudan a DIET a reconocer la entidad. El bot no pregunta la madera (2026-12-23): si el
+  # cliente la nombra, la anota para Ventas, que propone el material en la proforma. Incluye las que usa el negocio
+  # (reunión del 2026-12-23) y el aluminio.
   - lookup: tipo_madera
     examples: |
       - cedro

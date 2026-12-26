@@ -88,29 +88,15 @@ slots:
             requested_slot: medidas_confirmadas
       # "De acuerdo" leído como aceptar_cotizacion (ver extract_medidas_confirmadas).
       - type: custom
-  # Madera elegida: el nombre tal como la ofrece el backend ("Tajibo 30″") y su id, que fija la validación.
-  # Las maderas y sus precios salen de la base de datos; el bot no conoce ninguna de antemano.
-  tipo_madera:
-    type: text
-    influence_conversation: false
-    mappings:
-      - type: from_entity
-        entity: tipo_madera
-        not_intent: consultar_productos
-      - type: custom
-  madera_id:
-    type: any
-    influence_conversation: false
-    mappings:
-      - type: custom
-  accesorios:
+  # Lo que el cliente mencionó por su cuenta sobre la madera o los accesorios ("tajibo", "motor"): el bot no los pregunta
+  # (2026-12-23), los anota para Ventas, que propone el material y los accesorios en la proforma. Lo completa
+  # action_anotar_preferencias, que Rasa corre después de cada mensaje del cliente.
+  preferencias:
     type: list
     influence_conversation: false
     mappings:
-      - type: from_entity
-        entity: accesorio
-        not_intent: consultar_productos
       - type: custom
+        action: action_anotar_preferencias
   # Diseño elegido: su código del catálogo, u "OTRO". Solo se pregunta si hay diseños cargados para ese tipo de portón.
   diseno:
     type: text
@@ -118,7 +104,7 @@ slots:
     mappings:
       - type: custom
   # Dónde se instala: { lat, lng } de la ubicación de WhatsApp y/o { direccion } escrita por el cliente.
-  # Con ella, Ventas incluye el traslado en el precio (reemplaza la pregunta "¿fuera de la ciudad?").
+  # Con ella, Ventas incluye el traslado en su propuesta (reemplaza la pregunta "¿fuera de la ciudad?").
   ubicacion:
     type: any
     influence_conversation: false
@@ -174,7 +160,8 @@ slots:
             requested_slot: preferencia_reunion
 
 forms:
-  # Solicitud de cotización de un portón: el bot no da el precio, lo envía Ventas con la proforma.
+  # Solicitud de cotización de un portón (pedido del dueño, 2026-12-23): tipo, diseño, medidas y lugar, nada más. El
+  # material, los accesorios y el precio los propone Ventas en la proforma.
   formulario_cotizacion:
     required_slots:
       - tipo_porton
@@ -182,8 +169,6 @@ forms:
       - ancho
       - alto
       - medidas_confirmadas
-      - tipo_madera
-      - accesorios
       - ubicacion
   # Tras la cotización de un parque, o cuando el cliente acepta la que le envió Ventas: "¿Agendamos una reunión con un
   # asesor?" y, si acepta, qué día y horario le conviene. Si no hay pedido, no pregunta nada. El bot nunca cobra.
@@ -196,9 +181,8 @@ actions:
   - validate_formulario_cotizacion
   - validate_formulario_confirmar_pedido
   - action_ask_medidas_confirmadas
-  - action_ask_tipo_madera
-  - action_ask_accesorios
   - action_ask_diseno
+  - action_anotar_preferencias
   - action_ask_ubicacion
   - action_mostrar_catalogo
   - action_solicitar_cotizacion
@@ -255,15 +239,17 @@ responses:
     - text: "Disculpe, no le entendí."
 
   utter_ask_tipo_porton:
-    - text: "¿Qué tipo de portón necesita? El *corredizo* se desliza sobre un riel y el *batiente* se abre en una o dos hojas."
+    - text: "¿Qué tipo de portón necesita? El *corredizo* se desliza sobre un riel, el *batiente* se abre en una o dos hojas y el *elevadizo de paneles* sube y queda bajo el techo."
       buttons:
         - title: "Corredizo"
           payload: '/elegir_tipo_porton{"tipo_porton": "corredizo"}'
         - title: "Batiente"
           payload: '/elegir_tipo_porton{"tipo_porton": "batiente"}'
+        - title: "Elevadizo de paneles"
+          payload: '/elegir_tipo_porton{"tipo_porton": "elevadizo"}'
 
   utter_tipo_porton_invalido:
-    - text: "Fabricamos portones corredizos y batientes."
+    - text: "Fabricamos portones corredizos, batientes y elevadizos de paneles."
 
   utter_ask_ancho:
     - text: "¿Qué medidas tiene el espacio del portón? Indíqueme el ancho y el alto en metros, por ejemplo: *4 x 2,20* (ancho × alto)."
@@ -274,8 +260,9 @@ responses:
   utter_corregir_medidas:
     - text: "De acuerdo, corrijamos las medidas."
 
-  utter_accesorio_desconocido:
-    - text: "Por ahora ofrecemos como accesorios el motor y la puerta de ingreso peatonal."
+  # El cliente nombra una madera o un accesorio: el bot lo anota (action_anotar_preferencias) y no lo pregunta.
+  utter_propuesta_de_ventas:
+    - text: "Lo anoto para nuestra encargada de ventas: ella le propone la madera y los accesorios, como el motor o la puerta de ingreso, en la proforma con el precio."
 
   utter_ask_pedido_confirmado:
     - text: "¿Le parece bien la cotización? Si desea avanzar, agendamos una reunión con un asesor para acordar los detalles y la forma de pago. La reunión no tiene costo."

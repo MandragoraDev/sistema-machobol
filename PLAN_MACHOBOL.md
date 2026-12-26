@@ -850,10 +850,29 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     - Tabla de búsqueda del NLU: moradillo, tarara amarilla, tarara colorada, cuta y aluminio (en vigor con el próximo
       reentrenamiento).
     - Pruebas: 240 del backend y 110 del asistente; guía UAT: 43 casos (UAT-42 actualizado, UAT-43 nuevo).
+  - **Elevadizo y propuesta de Ventas (2026-12-23, pedido del dueño):** «solo que se vean los portones y sus tipos…
+    que ponga sus medidas, y ya». La madera, los accesorios y el precio los propone Ventas en la proforma.
+    - Bot: tipo (Corredizo, Batiente o **Elevadizo de paneles**) → hasta 3 diseños con foto y «Otro diseño» →
+      medidas → ubicación. Ya no pregunta la madera ni los accesorios: si el cliente los nombra, se anotan en
+      `preferencias` (`action_anotar_preferencias`, mapeo personalizado) y van a Ventas en las observaciones. Sale
+      `actions/maderas.py` y `GET /api/internal/maderas`. Parques: sin cambios (ya no pedían madera).
+    - Migración 15 (`1793620814000_porton-elevadizo-y-propuesta-de-ventas`): `ELEVADIZO` en `tipo_porton`, el producto
+      «Portón Elevadizo de Paneles», el diseño «Paneles color madera» (3 fotos) y los CHECK de una solicitud sin
+      madera (`ck_pedidos_medidas_completas`) y de un portón cotizado con madera y precio por m²
+      (`ck_pedidos_porton_cotizado`).
+    - Panel de Ventas: la propuesta lleva el material (filtrado por el material del diseño, con aviso de stock), las
+      medidas (corregibles), los accesorios compatibles (`GET /api/cotizaciones/accesorios`), el precio sugerido, el
+      precio y el detalle (hasta 1000 caracteres), que sale en la proforma («Detalle de la propuesta»). La producción
+      descuenta la madera que eligió Ventas.
+    - Pruebas: 241 del backend y 103 del asistente; guía UAT: 45 casos (UAT-06 a 08, 38, 39 y 42 actualizados; UAT-44 y
+      45 nuevos). NLU reentrenado (ejemplos del elevadizo y del aluminio; 566 ejemplos): F1 de intenciones 0,892 y de
+      entidades 0,901.
   - **Pendiente del negocio:** cargar en Inventario las maderas y el aluminio con sus precios por m² de portón
-    (sugeridos, internos; las de solo parque, sin precios), el conteo inicial y el stock mínimo de cada una; desactivar
-    el Cedro de ejemplo; confirmar si la «tarara» de los parques es la amarilla, la colorada o las dos; y probar el
-    flujo con la encargada de ventas.
+    (sugeridos, internos; las de solo parque, sin precios), también los del **elevadizo** (sin ellos, Ventas no puede
+    proponer un elevadizo), el conteo inicial y el stock mínimo de cada una; desactivar el Cedro de ejemplo; confirmar
+    si la «tarara» de los parques es la amarilla, la colorada o las dos; fotos de 2 diseños más de elevadizo y 1 más de
+    batiente (para tener 3 por tipo); precio del motor del elevadizo, si se vende (hoy solo la puerta de ingreso es
+    compatible); y probar el flujo con la encargada de ventas.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
@@ -910,7 +929,7 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | **Moneda** | Todo el sistema opera solo en bolivianos (Bs), sin tipo de cambio. | Todos los montos; `pagos_qr.monto` |
 | **Precios** | Cedro 1″: corredizo 2,470 Bs/m², batiente 2,500 Bs/m²; motor corredizo 1,740; motor batiente 2,088; puerta de ingreso 696. Cada madera tiene su propio precio por m², que fija el Admin. | Seed de `precios_porton` y `accesorios`; panel de Inventario |
 | **Redondeo** | ~~Al múltiplo de 100 Bs~~. **Eliminado el 2026-11-06: se cobra el monto exacto**, con centavos. | Cotizador; migración `1793620805000` |
-| **Madera** | El cliente elige la madera; el bot ofrece las que tienen precio para ese portón. **Desde el 2026-12-22:** solo sus nombres, sin precio ni stock (el stock es información interna). **Desde el 2026-12-23:** el diseño define el material (uno de aluminio no pregunta el material; uno de madera ofrece solo maderas). Maderas de portón del dueño: tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y roble, más el aluminio; de parque: cuchi, paquio, tarara, tajibo, curupau y cuta (sin precio de portón no se ofrecen en el bot). Con más de 10 opciones, el bot pregunta primero el material. | `precios_porton` + `GET /api/internal/maderas?diseno=…`; migración 14 |
+| **Madera** | ~~El cliente elige la madera; el bot ofrece las que tienen precio para ese portón.~~ **Desde el 2026-12-23 (segunda reunión):** el bot no pregunta la madera ni los accesorios; Ventas los propone en la proforma, y el diseño define el material que puede proponer (uno de aluminio, solo aluminio; uno de madera, solo maderas). Maderas de portón del dueño: tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y roble, más el aluminio; de parque: cuchi, paquio, tarara, tajibo, curupau y cuta (sin precio de portón no se pueden proponer). | `precios_porton` + `GET /api/cotizaciones/maderas`; migraciones 14 y 15 |
 | **Fases** | Las 11 fases de §2.4 son definitivas. | Seed de `fases_produccion` |
 | **Consumo de madera** | 1 m² de portón consume 1 m² de madera, más un 10 % de merma. | `productos.factor_consumo = 1`, `merma_pct = 10` |
 | **Troca** | m² = ancho (pulg) × largo (pies); el espesor solo clasifica la madera. | Ingreso de inventario (Sprint 2) |
@@ -919,7 +938,7 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | **Recargo de transporte** | ~~150 Bs fijos fuera de la ciudad~~. **Desde el 2026-11-25:** a 45 minutos o más de la ciudad se cobra un adicional que se acuerda en la reunión. **Desde el 2026-12-22**, en un portón, Ventas lo incluye en su precio con la ubicación que envió el cliente. | Sprint 6 y 7 |
 | **Precio de los portones** | **Desde el 2026-12-22:** el bot no da precios de portones. La encargada de ventas envía la cotización desde el panel, en menos de 24 horas; la fórmula por m² queda como precio sugerido interno. Las medidas del cliente son referenciales. | Sprint 7, migración 13 |
 | **Parques infantiles** | Precio fijo de catálogo, sin la fórmula por m². **Desde el 2026-12-02:** 8 modelos en 3 gamas (Kinder, Estándar / Especial y Municipales), de 8.000 a 58.000 Bs, con fotos. Los parques con accesorios de fibra y los miradores los cotiza un asesor. Un parque no descuenta madera automáticamente. | `productos.modo_precio = 'FIJO'`, seed y `frontend/public/parques` |
-| **Compatibilidad** | Cada motor solo aplica a su tipo de portón; la puerta de ingreso y el transporte aplican a ambos. | `accesorios.tipo_porton_compatible` |
+| **Compatibilidad** | Cada motor solo aplica a su tipo de portón; la puerta de ingreso y el transporte aplican a todos (el elevadizo, desde el 2026-12-23, solo tiene la puerta de ingreso). | `accesorios.tipo_porton_compatible` |
 
 ---
 

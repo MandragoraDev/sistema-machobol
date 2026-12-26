@@ -49,12 +49,12 @@ async function cotizar({ tipo_porton, madera_id, ancho_m, alto_m, accesorios = [
 }
 
 /**
- * Maderas que se pueden ofrecer para un tipo de portón (activas y con precio), con su precio por m². Con `material`,
- * solo las de ese material. Si se dan las medidas, indica además si el stock alcanza para fabricarlo.
+ * Maderas (y el aluminio) que se pueden proponer para un tipo de portón (activas y con precio), con su precio por m² y
+ * su material. Si se dan las medidas, indica además si el stock alcanza para fabricarlo.
  */
-async function maderasDisponibles({ tipo_porton, ancho_m, alto_m, material = null }) {
+async function maderasDisponibles({ tipo_porton, ancho_m, alto_m }) {
   const producto = await productoActivo(tipo_porton);
-  const maderas = await cotizadorRepository.maderasConPrecio(producto.id, material);
+  const maderas = await cotizadorRepository.maderasConPrecio(producto.id);
   const requerida = ancho_m && alto_m ? aEntero(maderaRequerida(producto, ancho_m, alto_m), 4) : null;
   return maderas.map((m) => ({
     id: m.id,
@@ -67,4 +67,9 @@ async function maderasDisponibles({ tipo_porton, ancho_m, alto_m, material = nul
   }));
 }
 
-module.exports = { cotizar, maderasDisponibles };
+/** Accesorios que Ventas puede proponer para un tipo de portón (el motor de ese tipo, la puerta de ingreso…). */
+function accesoriosDisponibles({ tipo_porton }) {
+  return cotizadorRepository.accesoriosCompatibles(tipo_porton);
+}
+
+module.exports = { cotizar, maderasDisponibles, accesoriosDisponibles, productoActivo };

@@ -10,4 +10,8 @@ async function maderas(req, res) {
   res.json(await cotizadorService.maderasDisponibles(validar(esquemas.consultaMaderas, req.query)));
 }
 
-module.exports = { calcular, maderas };
+async function accesorios(req, res) {
+  res.json(await cotizadorService.accesoriosDisponibles(validar(esquemas.consultaAccesorios, req.query)));
+}
+
+module.exports = { calcular, maderas, accesorios };

@@ -37,18 +37,6 @@ async function actualizarParque(id, cambios) {
   return rows[0] || null;
 }
 
-/** Precios por m² de cada portón según la madera (solo maderas activas). */
-async function listarPreciosPorton() {
-  const { rows } = await query(
-    `SELECT pp.producto_id, m.id AS madera_id, m.especie, m.espesor_pulg, m.material, pp.precio_m2
-     FROM precios_porton pp
-     JOIN inventario_madera m ON m.id = pp.madera_id
-     WHERE m.activo
-     ORDER BY m.especie, m.espesor_pulg`,
-  );
-  return rows;
-}
-
 async function listarAccesoriosActivos() {
   const { rows } = await query(
     `SELECT codigo, nombre, tipo_adicional, precio, tipo_porton_compatible
@@ -78,7 +66,7 @@ async function guardarPrecio(client, { maderaId, tipoPorton, precioM2 }) {
   return true;
 }
 
-/** { CORREDIZO: '2470.00', BATIENTE: '2500.00' } de una madera. */
+/** { CORREDIZO: '2470.00', BATIENTE: '2500.00', ELEVADIZO: '2800.00' } de una madera (solo los tipos con precio). */
 async function preciosDeMadera(maderaId) {
   const { rows } = await query(
     `SELECT pr.tipo_porton, pp.precio_m2
@@ -111,7 +99,6 @@ module.exports = {
   listarProductosActivos,
   listarParques,
   actualizarParque,
-  listarPreciosPorton,
   listarAccesoriosActivos,
   guardarPrecio,
   preciosDeMadera,

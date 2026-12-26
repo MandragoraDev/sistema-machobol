@@ -35,6 +35,7 @@ export default function TablaMaderas({ maderas, onEditar, incluirInactivas, onIn
                 <th className="py-2 pr-4 text-right font-medium">Mínimo</th>
                 <th className="py-2 pr-4 text-right font-medium" title="Precio por m² del portón corredizo">Corredizo Bs/m²</th>
                 <th className="py-2 pr-4 text-right font-medium" title="Precio por m² del portón batiente">Batiente Bs/m²</th>
+                <th className="py-2 pr-4 text-right font-medium" title="Precio por m² del portón elevadizo de paneles">Elevadizo Bs/m²</th>
                 <th className="py-2 pr-4 font-medium">Estado</th>
                 {onEditar && <th className="py-2" />}
               </tr>
@@ -52,6 +53,7 @@ export default function TablaMaderas({ maderas, onEditar, incluirInactivas, onIn
                   <td className="py-3 pr-4 text-right tabular-nums">{formatearM2(m.stock_minimo_m2)}</td>
                   <td className="py-3 pr-4 text-right tabular-nums"><Precio valor={m.precios?.CORREDIZO} /></td>
                   <td className="py-3 pr-4 text-right tabular-nums"><Precio valor={m.precios?.BATIENTE} /></td>
+                  <td className="py-3 pr-4 text-right tabular-nums"><Precio valor={m.precios?.ELEVADIZO} /></td>
                   <td className="py-3 pr-4">
                     <EstadoMadera madera={m} />
                   </td>

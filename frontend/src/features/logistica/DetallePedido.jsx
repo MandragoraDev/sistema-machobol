@@ -27,13 +27,13 @@ const ESTADOS_VENTA = ['COTIZADO', 'REUNION_SOLICITADA', 'REUNION_AGENDADA'];
 // Un portón pedido por WhatsApp que espera el precio de Ventas: antes de la venta.
 const POR_COTIZAR = 'COTIZACION_SOLICITADA';
 
-/** Precio del pedido: por cotizar (con el sugerido interno), cotizado por Ventas, referencial o acordado. */
+/** Precio del pedido: por cotizar (Ventas arma la propuesta), cotizado por Ventas, referencial o acordado. */
 function Precio({ pedido }) {
   if (pedido.estado === POR_COTIZAR) {
     return (
       <Dato etiqueta="Precio">
         <span className="font-medium text-amber-800">Por cotizar</span>
-        <span className="block text-xs text-stone-500">Sugerido (interno): {formatearBs(pedido.total_exacto)} Bs</span>
+        <span className="block text-xs text-stone-500">Falta la propuesta de Ventas</span>
       </Dato>
     );
   }

@@ -1,6 +1,7 @@
-// Cotización de portones por Ventas (pedido del dueño, 2026-12-22): el bot ya no da precios de portones. La solicitud
-// llega a la bandeja de Ventas, la encargada la revisa con el precio sugerido interno y le envía al cliente su precio con
-// la proforma; desde ahí sigue igual (reunión → anticipo → producción).
+// Cotización de portones por Ventas (pedido del dueño, 2026-12-22; propuesta personalizada desde el 2026-12-23): el bot
+// no da precios ni ofrece maderas. La solicitud (tipo, diseño, medidas y lugar) llega a la bandeja de Ventas; la
+// encargada arma la propuesta (material, medidas, accesorios, precio y su detalle) y el cliente recibe la proforma.
+// Desde ahí sigue igual (reunión → anticipo → producción, que descuenta la madera que eligió Ventas).
 const request = require('supertest');
 const app = require('../src/app');
 const pedidosService = require('../src/modules/pedidos/pedidos.service');
@@ -11,6 +12,7 @@ const { esperarPendientes } = require('../src/utils/segundoPlano');
 const { textoVisible } = require('../src/modules/whatsapp/whatsapp.plantillas');
 const {
   db, describeConBD, reiniciarBD, crearUsuarioConToken, tokenAdmin, crearCliente, mensajeDelCliente, fijarStockCedro, idCedro,
+  crearMaderaConPrecios,
 } = require('./helpers/bd');
 
 afterAll(() => db.pool.end());
@@ -36,16 +38,16 @@ describeConBD('Cotización de portones por Ventas', () => {
 
   const conToken = (token, metodo, ruta) => request(app)[metodo](`/api${ruta}`).set('Authorization', `Bearer ${token}`);
   const ficha = async (codigo) => (await conToken(admin, 'get', `/logistica/pedidos/${codigo}`)).body;
-  const cotizar = (codigo, cuerpo, token = ventas) => conToken(token, 'post', `/ventas/pedidos/${codigo}/cotizar`)
-    .send({ desde: { estado: 'COTIZACION_SOLICITADA' }, ...cuerpo });
+  /** La propuesta de siempre: Cedro, las medidas del cliente y el motor (sugerido interno 23.476 Bs), a 23.500 Bs. */
+  const propuesta = (cambios = {}) => ({
+    madera_id: cedro, ancho_m: 4, alto_m: 2.2, accesorios: ['MOTOR_CORREDIZO'], precio: 23500, desde: { estado: 'COTIZACION_SOLICITADA' }, ...cambios,
+  });
+  const cotizar = (codigo, cambios, token = ventas) => conToken(token, 'post', `/ventas/pedidos/${codigo}/cotizar`).send(propuesta(cambios));
 
-  /**
-   * Portón corredizo de 4 × 2,20 en Cedro con motor, pedido por WhatsApp: precio sugerido 23.476 Bs (21.736 del portón
-   * y 1.740 del motor).
-   */
-  async function nuevaSolicitud(clienteId = cliente.id, lugar = { direccion: 'Barrio Equipetrol, calle 7 Este #12' }) {
+  /** Portón corredizo de 4 × 2,20 pedido por WhatsApp: sin madera, accesorios ni precio. */
+  async function nuevaSolicitud(clienteId = cliente.id, lugar = { direccion: 'Barrio Equipetrol, calle 7 Este #12' }, extra = {}) {
     return (await pedidosService.crearSolicitudPorton(
-      { tipo_porton: 'CORREDIZO', madera_id: cedro, ancho_m: 4, alto_m: 2.2, accesorios: ['MOTOR_CORREDIZO'], ...lugar },
+      { tipo_porton: 'CORREDIZO', ancho_m: 4, alto_m: 2.2, ...lugar, ...extra },
       { clienteId, canal: 'WHATSAPP' },
     )).codigo;
   }
@@ -69,16 +71,20 @@ describeConBD('Cotización de portones por Ventas', () => {
 
     const { body: bandeja } = await conToken(ventas, 'get', '/ventas/pedidos');
     expect(bandeja.slice(0, 2).map((p) => [p.codigo, p.estado, p.precio_acordado, p.total_referencial])).toEqual([
-      [primera, 'COTIZACION_SOLICITADA', null, '23476.00'],
-      [segunda, 'COTIZACION_SOLICITADA', null, '23476.00'],
+      [primera, 'COTIZACION_SOLICITADA', null, null],
+      [segunda, 'COTIZACION_SOLICITADA', null, null],
     ]);
     const { body: porCotizar } = await conToken(ventas, 'get', '/ventas/pedidos?estado=COTIZACION_SOLICITADA');
     expect(porCotizar.map((p) => p.codigo)).toEqual([primera, segunda]);
     expect((await conToken(ventas, 'get', '/ventas/resumen')).body.por_cotizar).toBe(2);
   });
 
-  it('la ficha muestra lo que pidió el cliente, dónde se instala y el precio sugerido interno', async () => {
-    const codigo = await nuevaSolicitud(cliente.id, { direccion: 'Av. Banzer 4to anillo', ubicacion: { lat: -17.7512, lng: -63.1789 } });
+  it('la ficha muestra lo que pidió el cliente, lo que mencionó y dónde se instala; todavía sin madera ni precio', async () => {
+    const codigo = await nuevaSolicitud(
+      cliente.id,
+      { direccion: 'Av. Banzer 4to anillo', ubicacion: { lat: -17.7512, lng: -63.1789 } },
+      { observaciones: 'El cliente mencionó: tajibo, motor.' },
+    );
     const pedido = await ficha(codigo);
     expect(pedido).toMatchObject({
       estado: 'COTIZACION_SOLICITADA',
@@ -86,9 +92,11 @@ describeConBD('Cotización de portones por Ventas', () => {
       producto: { nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO' },
       ancho_m: '4.00',
       alto_m: '2.20',
-      madera: { nombre: 'Cedro 1″' },
-      adicionales: [{ codigo: 'MOTOR_CORREDIZO', precio: '1740.00' }],
-      total_exacto: '23476.00',
+      madera: null,
+      precio_m2: null,
+      adicionales: [],
+      total_exacto: '0.00',
+      observaciones: 'El cliente mencionó: tajibo, motor.',
       diseno: null,
       instalacion: {
         direccion: 'Av. Banzer 4to anillo',
@@ -116,42 +124,80 @@ describeConBD('Cotización de portones por Ventas', () => {
     expect((await ficha(codigo)).estado).toBe('COTIZACION_SOLICITADA');
   });
 
-  it('solo Admin y Ventas envían la cotización, con un precio válido y sobre lo que se veía en la ficha', async () => {
+  it('solo Admin y Ventas envían la propuesta, completa y válida, sobre lo que se veía en la ficha', async () => {
     const codigo = await nuevaSolicitud();
-    expect((await cotizar(codigo, { precio: 23500 }, taller)).status).toBe(403);
+    expect((await cotizar(codigo, {}, taller)).status).toBe(403);
     expect((await cotizar(codigo, { precio: 0 })).status).toBe(400);
     expect((await cotizar(codigo, { precio: 23500.555 })).status).toBe(400);
-    expect((await cotizar(codigo, { precio: 23500, nota: 'x'.repeat(501) })).status).toBe(400);
-    expect((await conToken(ventas, 'post', `/ventas/pedidos/${codigo}/cotizar`).send({ precio: 23500 })).status).toBe(400);
-    const cambio = await cotizar(codigo, { precio: 23500, desde: { estado: 'COTIZADO' } });
+    expect((await cotizar(codigo, { nota: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await cotizar(codigo, { ancho_m: 25 })).status).toBe(400);
+    const sinMadera = await cotizar(codigo, { madera_id: undefined });
+    expect(sinMadera.status).toBe(400);
+    expect(sinMadera.body.detalles).toEqual([{ campo: 'madera_id', mensaje: 'Elige la madera' }]);
+    expect((await conToken(ventas, 'post', `/ventas/pedidos/${codigo}/cotizar`).send({ ...propuesta(), desde: undefined })).status).toBe(400);
+
+    // El material debe tener precio para ese tipo de portón, y los accesorios ser compatibles con él.
+    const soloBatiente = await crearMaderaConPrecios({ especie: 'Paquio', precios: { BATIENTE: 2600 } });
+    const sinPrecio = await cotizar(codigo, { madera_id: soloBatiente });
+    expect(sinPrecio.status).toBe(400);
+    expect(sinPrecio.body.error).toBe('Paquio 1″ no está disponible para un portón corredizo.');
+    const motor = await cotizar(codigo, { accesorios: ['MOTOR_BATIENTE'] });
+    expect(motor.status).toBe(400);
+    expect(motor.body.error).toBe('Motor para portón batiente no es compatible con un portón corredizo.');
+
+    const cambio = await cotizar(codigo, { desde: { estado: 'COTIZADO' } });
     expect(cambio.status).toBe(409);
     expect(cambio.body.error).toMatch(/cambió mientras lo veías/);
+    expect((await ficha(codigo)).estado).toBe('COTIZACION_SOLICITADA');
   });
 
-  it('Ventas envía la cotización: el pedido queda cotizado con ese precio y el cliente recibe la proforma con los botones', async () => {
+  it('el diseño define el material: a uno de aluminio solo se le propone aluminio', async () => {
+    const aluminio = await crearMaderaConPrecios({ especie: 'Aluminio', material: 'ALUMINIO', precios: { CORREDIZO: 3500 } });
+    await db.query(
+      `INSERT INTO disenos_porton (codigo, tipo_porton, nombre, material, fotos) VALUES
+         ('CORREDIZO_ALU', 'CORREDIZO', 'Vertical de aluminio', 'ALUMINIO', ARRAY['portones/corredizo-vertical-aluminio-1.jpg'])`,
+    );
+    const codigo = await nuevaSolicitud(cliente.id, undefined, { diseno: 'CORREDIZO_ALU' });
+    expect((await ficha(codigo)).diseno).toEqual({
+      codigo: 'CORREDIZO_ALU', nombre: 'Vertical de aluminio', material: 'ALUMINIO', fotos: ['/portones/corredizo-vertical-aluminio-1.jpg'],
+    });
+
+    const enCedro = await cotizar(codigo, {});
+    expect(enCedro.status).toBe(400);
+    expect(enCedro.body.error).toBe('El diseño «Vertical de aluminio» es de aluminio: no se hace en Cedro 1″.');
+    const enAluminio = await cotizar(codigo, { madera_id: aluminio, precio: 33000 });
+    expect(enAluminio.status).toBe(200);
+    expect(enAluminio.body.madera).toMatchObject({ nombre: 'Aluminio', material: 'ALUMINIO' });
+    await esperarPendientes();
+  });
+
+  it('Ventas envía la propuesta: el pedido queda cotizado con su material y su precio, y el cliente recibe la proforma', async () => {
     await mensajeDelCliente(cliente.id); // escribió hace poco: la ventana de 24 h está abierta
     const codigo = await nuevaSolicitud();
     let res;
     const enviados = await enviadosA(cliente.wa_id, async () => {
-      res = await cotizar(codigo, { precio: 23500, nota: '  Incluye la instalación.  ' });
+      res = await cotizar(codigo, { nota: '  Incluye la instalación y la pintura.\nGarantía de 1 año.  ' });
     });
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       estado: 'COTIZADO',
-      total_exacto: '23476.00',
+      madera: { id: cedro, nombre: 'Cedro 1″', requerida_m2: '9.6800' },
+      adicionales: [{ codigo: 'MOTOR_CORREDIZO', precio: '1740.00' }],
+      precio_m2: '2470.00',
+      total_exacto: '23476.00', // el sugerido interno, con el material que eligió Ventas
       total_final: '23500.00',
       precio_acordado: false,
-      cotizacion: { precio: '23500.00', nota: 'Incluye la instalación.', por: 'Encargada de Ventas', en: expect.any(String) },
+      cotizacion: { precio: '23500.00', nota: 'Incluye la instalación y la pintura.\nGarantía de 1 año.', por: 'Encargada de Ventas', en: expect.any(String) },
       valido_hasta: expect.any(String),
     });
     expect(res.body.historial.at(-1)).toMatchObject({
       estado_anterior: 'COTIZACION_SOLICITADA',
       estado_nuevo: 'COTIZADO',
-      total_anterior: '23476.00',
+      total_anterior: '0.00',
       total_nuevo: '23500.00',
       usuario: 'Encargada de Ventas',
-      motivo: 'Cotización enviada al cliente: 23.500,00 Bs. Nota: Incluye la instalación.',
+      motivo: 'Cotización enviada al cliente: 23.500,00 Bs, en Cedro 1″. Detalle: Incluye la instalación y la pintura.\nGarantía de 1 año.',
     });
 
     // Primero la proforma en PDF y después la pregunta de la reunión con sus tres botones.
@@ -160,9 +206,10 @@ describeConBD('Cotización de portones por Ventas', () => {
     expect(proforma.mensaje).toEqual({ type: 'document', document: { filename: `Proforma ${codigo}.pdf`, caption: `Proforma ${codigo}` } });
     expect(proforma.archivo.mime).toBe('application/pdf');
     expect(proforma.archivo.buffer.subarray(0, 4).toString()).toBe('%PDF');
-    expect(pregunta.mensaje.interactive.body.text).toContain(`¡Su cotización está lista! Pedido *${codigo}*:`);
-    expect(pregunta.mensaje.interactive.body.text).toContain('• Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor para portón corredizo');
-    expect(pregunta.mensaje.interactive.body.text).toContain('*Precio: 23.500,00 Bs*\nIncluye la instalación.');
+    const texto = pregunta.mensaje.interactive.body.text;
+    expect(texto).toContain(`¡Su cotización está lista! Pedido *${codigo}*:`);
+    expect(texto).toContain('• Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor para portón corredizo');
+    expect(texto).toContain('*Precio: 23.500,00 Bs*\nIncluye la instalación y la pintura.\nGarantía de 1 año.');
     expect(pregunta.mensaje.interactive.action.buttons.map((b) => [b.reply.title, b.reply.id])).toEqual([
       ['Sí, agendar', `/aceptar_cotizacion{"codigo_pedido":"${codigo}"}`],
       ['Tengo dudas', '/hablar_con_asesor'],
@@ -176,11 +223,30 @@ describeConBD('Cotización de portones por Ventas', () => {
     expect(pdf.headers['content-type']).toBe('application/pdf');
   });
 
+  it('Ventas puede corregir las medidas y proponer sin accesorios; un detalle largo va solo en la proforma', async () => {
+    await mensajeDelCliente(cliente.id);
+    const codigo = await nuevaSolicitud();
+    const detalle = 'Incluye la instalación, la pintura y el traslado dentro de la ciudad. '.repeat(14).trim();
+    let res;
+    const enviados = await enviadosA(cliente.wa_id, async () => {
+      res = await cotizar(codigo, { ancho_m: 4.5, alto_m: 2.4, accesorios: [], precio: 27000, nota: detalle });
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      ancho_m: '4.50', alto_m: '2.40', area_m2: '10.8000', adicionales: [], total_exacto: '26676.00', total_final: '27000.00',
+      cotizacion: { nota: detalle },
+    });
+    const texto = enviados[1].mensaje.interactive.body.text;
+    expect(texto.length).toBeLessThanOrEqual(1024);
+    expect(texto).toContain('• Portón Corredizo de 4,50 × 2,40 m en Cedro 1″\n*Precio: 27.000,00 Bs*\nEl detalle de la propuesta está en la proforma.');
+    expect(texto).toMatch(/¿Agendamos una reunión para acordar los detalles y la forma de pago\? La reunión no tiene costo\.$/);
+  });
+
   it('si el cliente no escribió en 24 h, la cotización llega en la plantilla aprobada con «Ver proforma» y «Tengo dudas»', async () => {
     const otro = await crearCliente('59172222222', 'Ana Rojas');
     const codigo = await nuevaSolicitud(otro.id);
     const enviados = await enviadosA(otro.wa_id, async () => {
-      expect((await cotizar(codigo, { precio: 23500 })).status).toBe(200);
+      expect((await cotizar(codigo, { nota: 'Incluye la instalación.' })).status).toBe(200);
     });
 
     expect(enviados).toHaveLength(1);
@@ -188,9 +254,10 @@ describeConBD('Cotización de portones por Ventas', () => {
     expect(archivo).toBeNull();
     expect(mensaje.template.name).toBe('machobol_cotizacion_lista');
     const [cuerpo, ...botones] = mensaje.template.components;
+    // La validez va antes que el detalle: si el detalle es largo, la plantilla lo recorta sin perderla.
     expect(cuerpo.parameters.map((p) => p.text)).toEqual([
       codigo,
-      expect.stringMatching(/^Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor para portón corredizo\. Precio: 23\.500,00 Bs\. Válida hasta el \d{2}\/\d{2}\/\d{4}\.$/),
+      expect.stringMatching(/^Portón Corredizo de 4,00 × 2,20 m en Cedro 1″, con motor para portón corredizo\. Precio: 23\.500,00 Bs\. Válida hasta el \d{2}\/\d{2}\/\d{4}\. Incluye la instalación\.$/),
     ]);
     expect(botones).toEqual([
       { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: `/ver_cotizacion{"codigo_pedido":"${codigo}"}` }] },
@@ -199,9 +266,9 @@ describeConBD('Cotización de portones por Ventas', () => {
     expect(textoVisible(mensaje)).toMatch(new RegExp(`^Hola, le escribimos de MACHOBOL: la cotización de su pedido ${codigo} está lista\\.`));
   });
 
-  it('después de la cotización sigue el flujo de siempre: reunión, precio acordado en persona y anticipo', async () => {
+  it('después de la cotización sigue el flujo de siempre y la producción descuenta la madera que propuso Ventas', async () => {
     const codigo = await nuevaSolicitud();
-    expect((await cotizar(codigo, { precio: 23500 })).status).toBe(200);
+    expect((await cotizar(codigo, {})).status).toBe(200);
 
     await ventasService.solicitarReunion(codigo, { wa_id: cliente.wa_id, preferencia: 'El viernes' });
     const acordado = await conToken(admin, 'patch', `/ventas/pedidos/${codigo}/precio`).send({ total_final: 24000, motivo: 'Se agregó un pasador' });
@@ -211,8 +278,11 @@ describeConBD('Cotización de portones por Ventas', () => {
     });
 
     await pagosService.registrar({ pedido: codigo, monto: 12000, metodo: 'EFECTIVO' }, usuarioAdmin);
+    const { rows: [antes] } = await db.query('SELECT stock_actual_m2 FROM inventario_madera WHERE id = $1', [cedro]);
     const inicio = await conToken(admin, 'post', `/ventas/pedidos/${codigo}/iniciar-produccion`);
     expect(inicio.body).toMatchObject({ resultado: 'EN_PRODUCCION', pedido: { estado: 'EN_PRODUCCION', fase: { orden: 1 } } });
+    const { rows: [despues] } = await db.query('SELECT stock_actual_m2 FROM inventario_madera WHERE id = $1', [cedro]);
+    expect((Number(antes.stock_actual_m2) - Number(despues.stock_actual_m2)).toFixed(4)).toBe('9.6800');
   });
 
   it('el Admin puede anular una solicitud que todavía espera la cotización', async () => {

@@ -115,15 +115,18 @@ rules:
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
+  # La madera y los accesorios no se preguntan (2026-12-23): se anotan para Ventas y empieza la solicitud.
   - rule: Accesorio suelto inicia la cotización
     steps:
       - intent: agregar_accesorio
+      - action: utter_propuesta_de_ventas
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
   - rule: Madera suelta inicia la cotización
     steps:
       - intent: elegir_madera
+      - action: utter_propuesta_de_ventas
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
@@ -190,21 +193,23 @@ rules:
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
-  - rule: Accesorio no reconocido durante la cotización
+  # Durante la solicitud, una madera o un accesorio suelto no responde ninguna pregunta del formulario: el bot lo anota
+  # (action_anotar_preferencias), avisa que lo propone Ventas y repite la pregunta.
+  - rule: Accesorio durante la cotización
     condition:
       - active_loop: formulario_cotizacion
     steps:
       - intent: agregar_accesorio
-      - action: utter_no_entendi_formulario
+      - action: utter_propuesta_de_ventas
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 
-  - rule: Madera no reconocida durante la cotización
+  - rule: Madera durante la cotización
     condition:
       - active_loop: formulario_cotizacion
     steps:
       - intent: elegir_madera
-      - action: utter_no_entendi_formulario
+      - action: utter_propuesta_de_ventas
       - action: formulario_cotizacion
       - active_loop: formulario_cotizacion
 

@@ -94,6 +94,19 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
       expect(batiente.body[0].stock_suficiente).toBeUndefined();
     });
 
+    it('GET /api/cotizaciones/accesorios ofrece los accesorios compatibles con el tipo de portón, con su precio', async () => {
+      const corredizo = await conToken(ventas, 'get', '/api/cotizaciones/accesorios').query({ tipo_porton: 'CORREDIZO' });
+      expect(corredizo.status).toBe(200);
+      expect(corredizo.body).toEqual([
+        { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', precio: '1740.00' },
+        { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', precio: '696.00' },
+      ]);
+      // El elevadizo todavía no tiene motor en el catálogo: solo la puerta de ingreso, que sirve para cualquiera.
+      const elevadizo = await conToken(ventas, 'get', '/api/cotizaciones/accesorios').query({ tipo_porton: 'ELEVADIZO' });
+      expect(elevadizo.body.map((a) => a.codigo)).toEqual(['PUERTA_INGRESO']);
+      expect((await conToken(ventas, 'get', '/api/cotizaciones/accesorios').query({ tipo_porton: 'LEVADIZO' })).status).toBe(400);
+    });
+
     it('PUT /api/catalogo/precios/:maderaId: el Admin fija o quita precios; los pedidos ya cotizados no cambian', async () => {
       const { body: { codigo } } = await crearPedido({ madera_id: tajibo, accesorios: [] });
 

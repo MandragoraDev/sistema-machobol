@@ -8,6 +8,7 @@ const { aEntero } = require('../cotizador/cotizador.calculo');
 const avisos = require('../avisos/avisos.service');
 const clientesRepository = require('../clientes/clientes.repository');
 const configuracionService = require('../configuracion/configuracion.service');
+const cotizadorService = require('../cotizador/cotizador.service');
 const inventarioService = require('../inventario/inventario.service');
 const pagosRepository = require('../pagos/pagos.repository');
 const pagosService = require('../pagos/pagos.service');
@@ -25,6 +26,9 @@ const { POR_COTIZAR } = pedidosService;
 // de cotización que todavía esperan el precio.
 const ANULABLES = [POR_COTIZAR, ...PUEDE_INICIAR_PRODUCCION];
 const CERRADOS = ['CANCELADO', 'ENTREGADO'];
+// Un mensaje con botones admite 1024 caracteres (MAX_CUERPO_INTERACTIVO en whatsapp.mensajes.js): si el detalle de la
+// propuesta no cabe, va solo en la proforma, para no cortar la pregunta de la reunión.
+const MAX_MENSAJE_COTIZACION = 1024;
 
 async function listar({ estado } = {}) {
   const filas = await ventasRepository.listar(estado ? { estados: [estado] } : {});
@@ -35,8 +39,8 @@ async function listar({ estado } = {}) {
     cliente: { nombre: p.cliente, wa_id: p.wa_id },
     canal: p.canal,
     porton: { producto: p.producto, tipo_porton: p.tipo_porton, ancho_m: p.ancho_m, alto_m: p.alto_m, diseno: p.diseno },
-    // En una solicitud que espera la cotización de Ventas no hay precio todavía: total_exacto es el sugerido interno.
-    total_referencial: p.total_exacto,
+    // Una solicitud que espera la propuesta de Ventas todavía no tiene precio (ni sugerido: falta el material).
+    total_referencial: p.estado === POR_COTIZAR ? null : p.total_exacto,
     precio_acordado: p.estado === POR_COTIZAR ? null : p.total_final,
     pagado: p.pagado,
     fuera_ciudad: p.fuera_ciudad,
@@ -107,9 +111,7 @@ async function solicitarAsesor({ wa_id, motivo = null }) {
   const [ultimo] = await pedidosRepository.resumenDelCliente(wa_id);
   if (ultimo) {
     const detalle = await pedidosRepository.obtenerPorCodigo(ultimo.codigo);
-    const precio = ultimo.estado === POR_COTIZAR
-      ? `por cotizar (sugerido ${formatearDecimal(ultimo.total_final)} Bs)`
-      : `${formatearDecimal(ultimo.total_final)} Bs`;
+    const precio = ultimo.estado === POR_COTIZAR ? 'por cotizar' : `${formatearDecimal(ultimo.total_final)} Bs`;
     partes.push(`Último pedido ${ultimo.codigo} (${ultimo.estado_nombre}): ${describirPedido(detalle)}, ${precio}`);
   }
   const avisado = avisos.avisarEncargado('ASESOR_SOLICITADO', `${partes.join(' · ')}.`, { clave: `${wa_id}:${motivo ?? ''}` });
@@ -118,7 +120,8 @@ async function solicitarAsesor({ wa_id, motivo = null }) {
 
 /**
  * Aviso a la encargada de ventas: llegó una solicitud de cotización de un portón por WhatsApp. Lleva lo que pidió el
- * cliente, dónde se instala (con el enlace de Google Maps si envió su ubicación) y el precio sugerido interno.
+ * cliente (tipo, diseño y medidas), lo que mencionó por su cuenta y dónde se instala (con el enlace de Google Maps si
+ * envió su ubicación). La propuesta (material, accesorios y precio) la arma ella en el panel.
  */
 async function avisarSolicitudCotizacion(codigo) {
   const detalle = await pedidosRepository.obtenerPorCodigo(codigo);
@@ -126,11 +129,11 @@ async function avisarSolicitudCotizacion(codigo) {
     `Pedido ${detalle.codigo} · ${detalle.cliente_nombre ?? 'Cliente'} (${formatearTelefono(detalle.wa_id)})`,
     `${describirPedido(detalle)} (medidas referenciales)`,
   ];
+  if (detalle.observaciones) partes.push(detalle.observaciones.replace(/[.\s]+$/, ''));
   if (detalle.direccion_instalacion) partes.push(`Dirección: ${detalle.direccion_instalacion}`);
   if (detalle.ubicacion_lat !== null) partes.push(`Ubicación: ${enlaceMaps(detalle.ubicacion_lat, detalle.ubicacion_lng)}`);
-  partes.push(`Precio sugerido (interno): ${formatearDecimal(detalle.total_exacto)} Bs`);
   avisos.avisarEncargado('SOLICITUD_COTIZACION',
-    `${partes.join(' · ')}. Envíale la cotización desde Ventas, en el panel, antes de 24 horas.`);
+    `${partes.join(' · ')}. Arma la propuesta (material, accesorios y precio) y envíasela desde Ventas, en el panel, antes de 24 horas.`);
 }
 
 // Botones de la cotización: aceptar (el asistente pregunta el día y horario de la reunión), hablar con un asesor o
@@ -144,12 +147,14 @@ const botonesCotizacion = (codigo) => [
 const payloadsPlantillaCotizacion = (codigo) => [`/ver_cotizacion${JSON.stringify({ codigo_pedido: codigo })}`, '/hablar_con_asesor'];
 
 /**
- * Ventas (la encargada o el Admin) envía la cotización de un portón pedido por WhatsApp: el precio y, si quiere, una
- * nota para el cliente que también sale en la proforma. El pedido pasa a COTIZADO, con ese precio como precio acordado
- * hasta la reunión, y el cliente recibe la proforma con la pregunta de la reunión. Desde ahí sigue igual que siempre.
+ * Ventas (la encargada o el Admin) envía su propuesta para un portón pedido por WhatsApp (2026-12-23): el material (con
+ * un diseño del catálogo, del material del diseño), las medidas, los accesorios, el precio y, si quiere, el detalle de
+ * la propuesta, que también sale en la proforma. El cálculo por m² con ese material queda como precio sugerido interno,
+ * y la madera, para descontarla al iniciar la producción. El pedido pasa a COTIZADO, con el precio de Ventas como precio
+ * acordado hasta la reunión, y el cliente recibe la proforma con la pregunta de la reunión. Desde ahí sigue igual.
  * `desde` es el estado que se veía en la ficha: si otra persona ya la envió, se rechaza en vez de enviarla dos veces.
  */
-async function enviarCotizacion(codigo, { precio, nota, desde }, usuario) {
+async function enviarCotizacion(codigo, { madera_id, ancho_m, alto_m, accesorios, precio, nota, desde }, usuario) {
   const notaCliente = nota?.trim() || null;
   const bloqueado = await db.withTransaction(async (client) => {
     const pedido = await bloquearPedido(client, codigo);
@@ -160,11 +165,19 @@ async function enviarCotizacion(codigo, { precio, nota, desde }, usuario) {
     if (pedido.estado !== POR_COTIZAR) {
       throw new AppError(409, `El pedido ${codigo} está «${pedido.estado_nombre}»: no espera una cotización.`);
     }
+    const cotizacion = await cotizadorService.cotizar({ tipo_porton: pedido.tipo_porton, madera_id, ancho_m, alto_m, accesorios });
+    // El diseño define el material (2026-12-23): uno de aluminio no se propone en tajibo, ni uno de madera en aluminio.
+    if (pedido.diseno_material && cotizacion.madera.material !== pedido.diseno_material) {
+      throw new AppError(400, `El diseño «${pedido.diseno_nombre}» es de ${pedido.diseno_material.toLowerCase()}: `
+        + `no se hace en ${cotizacion.madera.nombre}.`);
+    }
     await pedidosRepository.anotarCambio(client, {
       usuarioId: usuario.id,
-      motivo: `Cotización enviada al cliente: ${formatearDecimal(precio.toFixed(2))} Bs${notaCliente ? `. Nota: ${notaCliente}` : ''}`,
+      motivo: `Cotización enviada al cliente: ${formatearDecimal(precio.toFixed(2))} Bs, en ${cotizacion.madera.nombre}`
+        + `${notaCliente ? `. Detalle: ${notaCliente}` : ''}`,
     });
-    await pedidosRepository.registrarCotizacion(client, pedido.id, { precio, nota: notaCliente, usuarioId: usuario.id });
+    await pedidosRepository.registrarPropuesta(client, pedido.id, { cotizacion, precio, nota: notaCliente, usuarioId: usuario.id });
+    await pedidosRepository.reemplazarAdicionales(client, pedido.id, cotizacion.adicionales);
     return pedido;
   });
 
@@ -172,18 +185,21 @@ async function enviarCotizacion(codigo, { precio, nota, desde }, usuario) {
   const descripcion = describirPedido(detalle);
   const precioTexto = `${formatearDecimal(pedido.total_final)} Bs`;
   const validez = `Válida hasta el ${formatearFecha(pedido.valido_hasta)}`;
+  const mensaje = (detallePropuesta) => [
+    `¡Su cotización está lista! Pedido *${codigo}*:`,
+    `• ${descripcion}`,
+    `*Precio: ${precioTexto}*`,
+    ...(detallePropuesta ? [detallePropuesta] : []),
+    `${validez}. Las medidas finales se confirman con el asesor. ¿Agendamos una reunión para acordar los detalles y la `
+      + 'forma de pago? La reunión no tiene costo.',
+  ].join('\n');
+  const completo = mensaje(notaCliente);
   whatsappEnvio.enviarCotizacion(bloqueado.wa_id, bloqueado.cliente_id, {
     codigo,
-    texto: [
-      `¡Su cotización está lista! Pedido *${codigo}*:`,
-      `• ${descripcion}`,
-      `*Precio: ${precioTexto}*`,
-      ...(notaCliente ? [notaCliente] : []),
-      `${validez}. Las medidas finales se confirman con el asesor. ¿Agendamos una reunión para acordar los detalles y la `
-        + 'forma de pago? La reunión no tiene costo.',
-    ].join('\n'),
+    texto: completo.length <= MAX_MENSAJE_COTIZACION ? completo : mensaje('El detalle de la propuesta está en la proforma.'),
     botones: botonesCotizacion(codigo),
-    resumen: `${descripcion}. Precio: ${precioTexto}.${notaCliente ? ` ${notaCliente.replace(/[.\s]+$/, '')}.` : ''} ${validez}.`,
+    // La plantilla recorta un parámetro largo: la validez va antes que el detalle, para que no se pierda.
+    resumen: `${descripcion}. Precio: ${precioTexto}. ${validez}.${notaCliente ? ` ${notaCliente.replace(/[.\s]+$/, '')}.` : ''}`,
     payloadsPlantilla: payloadsPlantillaCotizacion(codigo),
     proforma: () => pedidosService.proformaPdf(pedido),
   });

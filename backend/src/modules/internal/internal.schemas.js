@@ -1,27 +1,25 @@
 const { z } = require('../../utils/validar');
-const { solicitud, consultaMaderas: consultaMaderasPanel } = require('../cotizador/cotizador.schemas');
+const { solicitud } = require('../cotizador/cotizador.schemas');
 const { codigo } = require('../pedidos/pedidos.schemas');
 
 const waId = z.string().regex(/^\d{8,15}$/, 'Debe ser un número de WhatsApp (solo dígitos)');
 
 const codigoCatalogo = (mensaje) => z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{2,40}$/, mensaje);
 
-// Solicitud de cotización de un portón (2026-12-22): lo mismo que se cotiza en el panel (tipo, madera, medidas
-// referenciales y accesorios), más el diseño del catálogo (si eligió uno) y el lugar de la instalación: la dirección
-// escrita, la ubicación enviada por WhatsApp o las dos. El traslado se deduce de la ubicación: no se pregunta aparte.
+// Solicitud de cotización de un portón (2026-12-23): el tipo, el diseño del catálogo (si eligió uno), las medidas
+// referenciales y el lugar de la instalación (la dirección escrita, la ubicación enviada por WhatsApp o las dos). Sin
+// madera ni accesorios: los propone Ventas. `observaciones` lleva lo que el cliente mencionó por su cuenta (una madera,
+// el motor) o que quiere otro diseño.
 const solicitudPorton = solicitud
-  .omit({ fuera_ciudad: true })
+  .pick({ tipo_porton: true, ancho_m: true, alto_m: true })
   .extend({
     wa_id: waId,
     diseno: codigoCatalogo('Código de diseño inválido').optional(),
     direccion: z.string().trim().min(5, 'Escribe la dirección (mínimo 5 caracteres)').max(500).optional(),
     ubicacion: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
-    observaciones: z.string().trim().max(300).optional(),
+    observaciones: z.string().trim().max(500).optional(),
   })
   .refine((s) => s.direccion || s.ubicacion, { message: 'Falta la ubicación o la dirección de la instalación', path: ['direccion'] });
-
-// Maderas para el bot: con el diseño elegido, solo las de su material (2026-12-23).
-const consultaMaderas = consultaMaderasPanel.extend({ diseno: codigoCatalogo('Código de diseño inválido').optional() });
 
 // Un parque del catálogo (precio fijo), por su código: el que envían los botones del asistente ("MINI_KINDER").
 const cotizacionParque = z.object({
@@ -48,4 +46,4 @@ const noEntendido = z.object({
   formulario: z.string().trim().max(60).nullable().default(null),
 });
 
-module.exports = { solicitudPorton, cotizacionParque, noEntendido, consultaMaderas, reunion, consultaEstado, asesor, codigo };
+module.exports = { solicitudPorton, cotizacionParque, noEntendido, reunion, consultaEstado, asesor, codigo };

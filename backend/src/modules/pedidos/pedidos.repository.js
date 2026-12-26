@@ -9,7 +9,7 @@ const DETALLE = `
          p.precio_cotizado, p.nota_cotizacion, p.cotizado_en, u.nombre AS cotizado_por_nombre,
          e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase_orden, f.nombre AS fase_nombre,
          pr.nombre AS producto, pr.tipo_porton, pr.codigo AS producto_codigo, pr.linea AS producto_linea,
-         d.codigo AS diseno_codigo, d.nombre AS diseno_nombre, d.fotos AS diseno_fotos,
+         d.codigo AS diseno_codigo, d.nombre AS diseno_nombre, d.fotos AS diseno_fotos, d.material AS diseno_material,
          c.id AS cliente_id, c.wa_id, c.nombre AS cliente_nombre, c.ci_nit,
          m.especie AS madera_especie, m.espesor_pulg AS madera_espesor_pulg, m.material AS madera_material
   FROM pedidos p
@@ -72,16 +72,21 @@ async function insertar(client, p) {
 }
 
 /**
- * Ventas envió la cotización: el pedido pasa a COTIZADO con su precio, que también es el precio acordado hasta la
- * reunión (el trigger deja en el historial el cambio de estado y de precio, con el motivo).
+ * Ventas envió su propuesta: el pedido pasa a COTIZADO con el material, las medidas y el cálculo por m² (el precio
+ * sugerido interno queda en total_exacto, y la madera que se descontará al iniciar la producción) y con el precio de
+ * Ventas, que también es el precio acordado hasta la reunión. Un solo UPDATE: el trigger deja en el historial el cambio
+ * de estado y de precio, con el motivo. Los accesorios se guardan aparte (reemplazarAdicionales).
  */
-async function registrarCotizacion(client, id, { precio, nota, usuarioId }) {
+async function registrarPropuesta(client, id, { cotizacion, precio, nota, usuarioId }) {
   await client.query(
     `UPDATE pedidos
-     SET precio_cotizado = $2, total_final = $2, nota_cotizacion = $3, cotizado_por = $4, cotizado_en = now(),
+     SET madera_id = $2, ancho_m = $3, alto_m = $4, precio_m2_aplicado = $5, subtotal_base = $6, total_adicionales = $7,
+         total_exacto = $8, madera_requerida_m2 = $9,
+         precio_cotizado = $10, total_final = $10, nota_cotizacion = $11, cotizado_por = $12, cotizado_en = now(),
          estado_id = (SELECT id FROM estados_pedido WHERE codigo = 'COTIZADO')
      WHERE id = $1`,
-    [id, precio, nota, usuarioId],
+    [id, cotizacion.madera.id, cotizacion.ancho_m, cotizacion.alto_m, cotizacion.precio_m2, cotizacion.subtotal_base,
+      cotizacion.total_adicionales, cotizacion.total_exacto, cotizacion.madera_requerida_m2, precio, nota, usuarioId],
   );
 }
 
@@ -93,6 +98,12 @@ async function insertarAdicionales(client, pedidoId, adicionales) {
       [pedidoId, adicional.id, adicional.precio],
     );
   }
+}
+
+/** Los accesorios que eligió Ventas en su propuesta reemplazan a los que tuviera el pedido. */
+async function reemplazarAdicionales(client, pedidoId, adicionales) {
+  await client.query('DELETE FROM pedido_accesorios WHERE pedido_id = $1', [pedidoId]);
+  await insertarAdicionales(client, pedidoId, adicionales);
 }
 
 /**
@@ -110,11 +121,14 @@ async function bloquear(client, { id, codigo }) {
   const { rows } = await client.query(
     `SELECT p.id, p.codigo, p.cliente_id, c.wa_id, c.nombre AS cliente_nombre, p.total_final, p.madera_id,
             p.madera_requerida_m2, p.creado_en, p.fecha_reunion,
-            e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase_orden
+            e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase_orden,
+            pr.tipo_porton, d.nombre AS diseno_nombre, d.material AS diseno_material
      FROM pedidos p
      JOIN estados_pedido e ON e.id = p.estado_id
      JOIN clientes c ON c.id = p.cliente_id
+     JOIN productos pr ON pr.id = p.producto_id
      LEFT JOIN fases_produccion f ON f.id = p.fase_actual_id
+     LEFT JOIN disenos_porton d ON d.id = p.diseno_id
      WHERE p.id = $1`,
     [bloqueado.id],
   );
@@ -213,7 +227,8 @@ module.exports = {
   siguienteCodigo,
   insertar,
   insertarAdicionales,
-  registrarCotizacion,
+  reemplazarAdicionales,
+  registrarPropuesta,
   bloquear,
   anotarCambio,
   cambiarEstado,

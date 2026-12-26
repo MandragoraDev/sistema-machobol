@@ -55,7 +55,7 @@ function TarjetaPedido({ pedido, activo, onElegir }) {
         <div className="mt-2 flex items-end justify-between gap-3">
           <p className="min-w-0 text-xs">
             {pedido.estado === 'COTIZACION_SOLICITADA'
-              ? <span className="text-amber-800">Pedido {formatearFechaHora(pedido.creado_en)}: enviar el precio</span>
+              ? <span className="text-amber-800">Pedido {formatearFechaHora(pedido.creado_en)}: armar la propuesta</span>
               : <Reunion reunion={pedido.reunion} />}
           </p>
           <p className="whitespace-nowrap text-right text-sm font-medium tabular-nums text-stone-800">
@@ -106,7 +106,7 @@ export default function VentasPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Ventas"
-        descripcion="Cotizaciones y reuniones con los clientes. Los portones pedidos por WhatsApp llegan aquí para que les envíes el precio; el bot nunca cobra: el anticipo y los pagos se acuerdan en la reunión."
+        descripcion="Cotizaciones y reuniones con los clientes. Los portones pedidos por WhatsApp llegan aquí para que armes la propuesta (material, accesorios y precio); el bot nunca cobra: el anticipo y los pagos se acuerdan en la reunión."
         acciones={
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className={claseControl} aria-label="Filtrar por etapa">
             {FILTROS.map((f) => <option key={f.valor} value={f.valor}>{f.texto}</option>)}

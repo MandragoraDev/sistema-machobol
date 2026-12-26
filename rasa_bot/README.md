@@ -15,10 +15,12 @@ WhatsApp → backend /api/webhooks/whatsapp → Rasa :5005 (canal REST) → serv
 | `actions/` | Acciones personalizadas: catálogo, consultas generales, validación de los formularios, cotización, solicitud de reunión y estado del pedido (todo lo calcula el backend) |
 | `actions/negocio.py` | Respuestas a las consultas generales (con los datos que el Admin edita en el panel) y al estado de los pedidos |
 | `actions/medidas.py` | Lector de medidas ("4x2,20", "2,20 de alto", "dos por dos y medio"), con pruebas en `tests/` |
-| `actions/maderas.py` | Reconoce la madera que nombra el cliente entre las que ofrece el backend (también especies que el modelo nunca vio) |
+| `actions/portones.py` | Solicitud de un portón: diseños del catálogo (tres por tipo, con foto), ubicación, dirección escrita y el resumen |
 
-**Maderas:** el bot no conoce ninguna de antemano. Tras confirmar las medidas pide al backend las maderas con precio para
-ese portón y las ofrece con botones (solo las que tienen stock suficiente para esas medidas, si alguna lo tiene).
+**Portones (desde el 2026-12-23):** el bot pregunta el tipo (corredizo, batiente o elevadizo de paneles), el diseño, las
+medidas referenciales y dónde se instala. No pregunta la madera ni los accesorios: si el cliente los nombra («de
+tajibo», «con motor»), `action_anotar_preferencias` los anota en el slot `preferencias` y llegan a Ventas en las
+observaciones de la solicitud. La encargada de ventas arma la propuesta (material, accesorios y precio) en el panel.
 
 **Archivos:** la proforma no pasa por Rasa. El bot responde con un mensaje `custom`
 (`{"adjunto": "proforma", "pedido": "MCH-…"}`) y el backend genera el archivo, comprueba que el pedido

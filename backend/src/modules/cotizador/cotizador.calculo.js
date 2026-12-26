@@ -110,4 +110,4 @@ function cotizarPorton({ producto, precioM2, anchoM, altoM, accesorios = [], rec
   };
 }
 
-module.exports = { cotizarPorton, maderaRequerida, aEntero, aTexto, MEDIDA_MINIMA_CM, MEDIDA_MAXIMA_CM };
+module.exports = { cotizarPorton, maderaRequerida, validarMedida, aEntero, aTexto, MEDIDA_MINIMA_CM, MEDIDA_MAXIMA_CM };

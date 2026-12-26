@@ -6,6 +6,7 @@ import { nombreMadera } from '../../utils/formato.js';
 const TIPOS_PORTON = [
   { tipo: 'CORREDIZO', etiqueta: 'Precio portón corredizo (Bs/m²)' },
   { tipo: 'BATIENTE', etiqueta: 'Precio portón batiente (Bs/m²)' },
+  { tipo: 'ELEVADIZO', etiqueta: 'Precio portón elevadizo (Bs/m²)' },
 ];
 
 /**
@@ -78,7 +79,7 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
           </Campo>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           {TIPOS_PORTON.map(({ tipo, etiqueta }) => (
             <Campo key={tipo} etiqueta={etiqueta} ayuda="Déjalo vacío si esta madera no se ofrece para este portón.">
               <input type="number" inputMode="decimal" min="0.01" step="0.01"

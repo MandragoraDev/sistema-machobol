@@ -7,6 +7,7 @@ const configuracionService = require('../configuracion/configuracion.service');
 const cotizadorRepository = require('../cotizador/cotizador.repository');
 const cotizadorService = require('../cotizador/cotizador.service');
 const { enlaceMaps, nombreMadera } = require('../../utils/formato');
+const { aEntero, validarMedida } = require('../cotizador/cotizador.calculo');
 const pedidosRepository = require('./pedidos.repository');
 const { generarProforma } = require('./pedidos.proforma');
 
@@ -35,12 +36,21 @@ function presentar(p) {
     subtotal_base: p.subtotal_base,
     adicionales: p.adicionales,
     total_adicionales: p.total_adicionales,
-    // total_exacto es el precio referencial calculado (en un portón que cotiza Ventas, el precio sugerido interno, que el
-    // cliente no ve); total_final, el precio acordado: nace igual al referencial o al que envió Ventas.
+    // total_exacto es el precio referencial calculado (en un portón que cotiza Ventas, el precio sugerido interno con el
+    // material que eligió ella, que el cliente no ve; 0 mientras espera la propuesta); total_final, el precio acordado:
+    // nace igual al referencial o al que envió Ventas.
     total_exacto: p.total_exacto,
     total_final: p.total_final,
     precio_acordado: p.total_final !== (p.precio_cotizado ?? p.total_exacto),
-    diseno: p.diseno_codigo ? { codigo: p.diseno_codigo, nombre: p.diseno_nombre } : null,
+    // Las fotos, como rutas del propio panel ("/portones/…"), para que Ventas vea el diseño que eligió el cliente.
+    diseno: p.diseno_codigo
+      ? {
+        codigo: p.diseno_codigo,
+        nombre: p.diseno_nombre,
+        material: p.diseno_material,
+        fotos: (p.diseno_fotos ?? []).map((ruta) => `/${ruta.replace(/^\/+/, '')}`),
+      }
+      : null,
     instalacion: {
       direccion: p.direccion_instalacion,
       ubicacion: p.ubicacion_lat === null
@@ -117,34 +127,43 @@ function pedidoDePorton(cliente, cotizacion, observaciones) {
 }
 
 /**
- * Solicitud de cotización de un portón por WhatsApp: el pedido queda en COTIZACION_SOLICITADA con el diseño, las medidas
- * referenciales, la madera, los accesorios y el lugar de la instalación. El cotizador calcula igual el precio por m²:
- * queda como precio sugerido interno para Ventas (y con la madera que se descontará al iniciar la producción), pero el
- * cliente no lo ve; el precio se lo envía Ventas con la proforma.
+ * Solicitud de cotización de un portón por WhatsApp (2026-12-23): el pedido queda en COTIZACION_SOLICITADA con el tipo,
+ * el diseño, las medidas referenciales y el lugar de la instalación. Sin madera ni precio: la propuesta (material,
+ * accesorios y precio) la arma Ventas, y recién ahí se fija la madera que se descontará al iniciar la producción.
  */
 async function crearSolicitudPorton(solicitud, { clienteId, canal }) {
   const cliente = await buscarCliente(clienteId);
-  const { diseno: codigoDiseno, direccion = null, ubicacion = null, observaciones = null, ...porton } = solicitud;
-  const diseno = codigoDiseno ? await catalogoRepository.disenoActivo(codigoDiseno, porton.tipo_porton) : null;
+  const { tipo_porton, ancho_m, alto_m, diseno: codigoDiseno, direccion = null, ubicacion = null, observaciones = null } = solicitud;
+  const diseno = codigoDiseno ? await catalogoRepository.disenoActivo(codigoDiseno, tipo_porton) : null;
   if (codigoDiseno && !diseno) {
-    throw new AppError(400, `El diseño ${codigoDiseno} no está en el catálogo de portones ${porton.tipo_porton.toLowerCase()}s.`);
+    throw new AppError(400, `El diseño ${codigoDiseno} no está en el catálogo de portones ${tipo_porton.toLowerCase()}s.`);
   }
-  const cotizacion = await cotizadorService.cotizar(porton);
-  // El diseño define el material (2026-12-23): uno de aluminio no se hace en tajibo, ni uno de madera en aluminio.
-  if (diseno?.material && cotizacion.madera.material !== diseno.material) {
-    throw new AppError(400, `El diseño «${diseno.nombre}» es de ${diseno.material.toLowerCase()}: no se hace en ${cotizacion.madera.nombre}.`);
-  }
+  validarMedida('ancho', aEntero(ancho_m, 2));
+  validarMedida('alto', aEntero(alto_m, 2));
+  const producto = await cotizadorService.productoActivo(tipo_porton);
   return guardarCotizacion(
     {
-      ...pedidoDePorton(cliente, cotizacion, observaciones),
+      cliente_id: cliente.id,
+      producto_id: producto.id,
+      ancho_m,
+      alto_m,
+      precio_m2_aplicado: null,
+      subtotal_base: 0,
+      total_adicionales: 0,
+      total_exacto: 0,
+      total_final: 0,
+      madera_id: null,
+      madera_requerida_m2: 0,
+      observaciones,
+      fuera_ciudad: false,
       estado: POR_COTIZAR,
       diseno_id: diseno?.id ?? null,
       direccion_instalacion: direccion,
       ubicacion_lat: ubicacion?.lat ?? null,
       ubicacion_lng: ubicacion?.lng ?? null,
     },
-    cotizacion.adicionales,
-    { canal, usuarioId: null, motivo: 'Cotización de portón solicitada por WhatsApp: espera el precio de Ventas' },
+    [],
+    { canal, usuarioId: null, motivo: 'Cotización de portón solicitada por WhatsApp: espera la propuesta de Ventas' },
   );
 }
 

@@ -5,7 +5,7 @@ const catalogoRepository = require('./catalogo.repository');
 
 /**
  * Fija los precios por m² de una madera para cada tipo de portón (solo Admin).
- * `precios` = { CORREDIZO?: número | null, BATIENTE?: número | null }; null quita el precio y la madera deja
+ * `precios` = { CORREDIZO?, BATIENTE?, ELEVADIZO?: número | null }; null quita el precio y la madera deja
  * de ofrecerse para ese tipo. Los pedidos ya cotizados no cambian: guardan su propio precio.
  */
 async function fijarPreciosMadera(maderaId, precios) {

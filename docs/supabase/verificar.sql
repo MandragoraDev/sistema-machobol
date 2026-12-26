@@ -21,7 +21,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          CROSS JOIN LATERAL aclexplode(c.relacl) a
          WHERE n.nspname = 'public' AND c.relkind = 'r'
            AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated')))),
-    (4, 'Migraciones registradas', 14,
+    (4, 'Migraciones registradas', 15,
         (SELECT count(*) FROM public.pgmigrations)),
     (5, 'Tipos enumerados', 9,
         (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -34,7 +34,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND NOT t.tgisinternal)),
     (8,  'Categorías',                  2, (SELECT count(*) FROM public.categorias_producto)),
-    (9,  'Productos (2 portones y 8 parques)', 10, (SELECT count(*) FROM public.productos)),
+    (9,  'Productos (3 portones y 8 parques)', 11, (SELECT count(*) FROM public.productos)),
     (10, 'Maderas',                     1, (SELECT count(*) FROM public.inventario_madera)),
     (11, 'Precios por madera',          2, (SELECT count(*) FROM public.precios_porton)),
     (12, 'Accesorios',                  3, (SELECT count(*) FROM public.accesorios)),
@@ -42,7 +42,11 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
     (14, 'Fases de producción',        11, (SELECT count(*) FROM public.fases_produccion)),
     (15, 'Datos del negocio',           1, (SELECT count(*) FROM public.configuracion_negocio)),
     (16, 'Usuarios (0 hasta crear el Admin con db:seed)', 0, (SELECT count(*) FROM public.usuarios)),
-    (17, 'Diseños de portón (2 batientes y 3 corredizos)', 5, (SELECT count(*) FROM public.disenos_porton))
+    (17, 'Diseños de portón (2 batientes, 3 corredizos y 1 elevadizo)', 6, (SELECT count(*) FROM public.disenos_porton)),
+    (18, 'Tipos de portón (corredizo, batiente y elevadizo)', 3,
+        (SELECT count(*) FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+         JOIN pg_namespace n ON n.oid = t.typnamespace
+         WHERE n.nspname = 'public' AND t.typname = 'tipo_porton'))
 )
 SELECT comprobacion AS "Comprobación",
        esperado     AS "Esperado",
