@@ -99,14 +99,9 @@ function listarMovimientos(filtros) {
   return inventarioRepository.listarMovimientos(filtros);
 }
 
-/** Stock actual sin bloquear la fila: sirve para pre-validar (p. ej. antes de generar un QR), no para descontar. */
-function stockDisponible(client, maderaId) {
-  return inventarioRepository.obtenerStock(client, maderaId);
-}
-
 /**
- * Descuenta la madera de un pedido dentro de la transacción del llamador (pago confirmado, PLAN §2.3).
- * `SELECT … FOR UPDATE` serializa a los pagos que compiten por la misma madera.
+ * Descuenta la madera de un pedido al iniciar su producción, dentro de la transacción del llamador.
+ * `SELECT … FOR UPDATE` serializa a los pedidos que compiten por la misma madera.
  * Devuelve null, sin modificar nada, si el stock no alcanza.
  */
 async function registrarSalidaPorPedido(client, { maderaId, cantidadM2, pedidoId, motivo }) {
@@ -130,6 +125,5 @@ module.exports = {
   registrarIngreso,
   registrarAjuste,
   listarMovimientos,
-  stockDisponible,
   registrarSalidaPorPedido,
 };

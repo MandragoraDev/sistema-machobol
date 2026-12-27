@@ -136,17 +136,9 @@ npm run whatsapp:simular -- --repetir "hola"              # mismo wa_message_id 
 npm run whatsapp:simular -- --firma-invalida "hola"       # la API responde 401
 ```
 
-**Probar con WhatsApp real.** Meta exige una URL HTTPS pública para el webhook:
-
-1. Instala cloudflared una vez: `winget install --id Cloudflare.cloudflared` (no requiere cuenta).
-2. En `backend/.env` pon el **App Secret** real, el **token de acceso** y el **Phone Number ID** de tu app de Meta
-   (panel de Meta → tu app → WhatsApp → Configuración de la API) y reinicia la API.
-3. `npm run tunel` (en `backend/`) imprime una URL `https://….trycloudflare.com`. Cambia en cada arranque.
-4. En Meta → WhatsApp → Configuración → Webhook: URL de devolución `https://….trycloudflare.com/api/webhooks/whatsapp`,
-   token de verificación = `WHATSAPP_VERIFY_TOKEN`. Luego suscribe el campo **messages**.
-5. Agrega tu celular como número de prueba en Meta y escríbele al número de prueba de WhatsApp.
-
-Mientras el túnel está abierto, toda la API es accesible desde internet: ciérralo (Ctrl+C) al terminar de probar.
+**Probar con WhatsApp real.** Se prueba en el servidor desplegado (sección «Producción»). El webhook de Meta apunta a
+`https://machobol.duckdns.org/api/webhooks/whatsapp`, con el campo **messages** suscrito. Con el número de prueba de
+Meta, solo los números de la lista de destinatarios permitidos (máximo 5) reciben respuestas.
 
 **Reentrenar con conversaciones reales.** El procedimiento está en [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
 - Ninguna frase entra al entrenamiento sin aprobación: se exportan las no entendidas (`npm run indicadores`), se
@@ -303,4 +295,3 @@ El script conserva la versión anterior en `/opt/machobol/anterior` e imprime c�
 | `npm run pruebas:rendimiento` | Mide los tiempos de respuesta de los endpoints principales y guarda un informe (ver docs/UAT) |
 | `npm run pruebas:estres -- --base-pruebas` | Estrés (conexiones por niveles hasta el punto de quiebre) y resistencia (5 min sostenidos) contra salud, cálculo de cotización y webhook de WhatsApp. Levanta su propia API con una base **local** (se niega a correr contra otra), WhatsApp simulado y sin Rasa. `--rapido` para una prueba corta (ver docs/UAT) |
 | `npm run indicadores -- --desde AAAA-MM-DD --hasta AAAA-MM-DD` | Indicadores de la tesis con los datos reales: tiempo de respuesta del agente (I2, Tabla 3), tiempo de cotización, quiebres de stock y trazabilidad completa (I1, I2 e I3, Tabla 4), en Markdown con la definición de cada uno, y un CSV con los mensajes que el asistente no entendió. **Solo lectura** (una transacción `READ ONLY`): se puede correr contra Supabase. Los archivos quedan en `backend/pruebas/resultados` (fuera de git) |
-| `npm run tunel` | Abre un túnel HTTPS público hacia la API con cloudflared, para el webhook de Meta |

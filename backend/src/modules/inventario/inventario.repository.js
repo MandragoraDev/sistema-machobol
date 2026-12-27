@@ -111,18 +111,12 @@ async function listarMovimientos({ madera_id, tipo, pagina, limite }) {
   return { datos: rows, total, pagina, limite };
 }
 
-async function obtenerStock(client, id) {
-  const { rows } = await client.query('SELECT stock_actual_m2 FROM inventario_madera WHERE id = $1', [id]);
-  return rows[0]?.stock_actual_m2 ?? null;
-}
-
 module.exports = {
   listarMaderas,
   resumen,
   crearMadera,
   actualizarMadera,
   bloquearMadera,
-  obtenerStock,
   sumarStock,
   insertarMovimiento,
   listarMovimientos,

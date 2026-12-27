@@ -875,12 +875,14 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     (`1793620815000_accesorios-sin-precio-fijo`): `accesorios.precio` y `pedido_accesorios.precio_aplicado` pasan a
     ser opcionales y los precios de los accesorios se borran. El cotizador no suma un accesorio sin precio; el panel ya
     no muestra precios en los accesorios y avisa que su costo va en el precio a cotizar. Pruebas del backend: 243.
-  - **Pendiente del negocio:** cargar en Inventario las maderas y el aluminio con sus precios por m² de portón
-    (sugeridos, internos; las de solo parque, sin precios), también los del **elevadizo** (sin ellos, Ventas no puede
-    proponer un elevadizo), el conteo inicial y el stock mínimo de cada una; desactivar el Cedro de ejemplo; confirmar
-    si la «tarara» de los parques es la amarilla, la colorada o las dos; fotos de 2 diseños más de elevadizo y 1 más de
-    batiente (para tener 3 por tipo); el motor del elevadizo, si se vende (hoy solo la puerta de ingreso es compatible;
-    se agrega como accesorio, sin precio); y probar el flujo con la encargada de ventas.
+  - **Inventario inicial cargado (2026-12-27):** [docs/supabase/cargar-inventario-inicial.sql](docs/supabase/cargar-inventario-inicial.sql),
+    ejecutado en Supabase. Los 12 materiales del dueño (10 maderas de portones, aluminio y cuchi) quedan con 154,84 m²
+    cada uno, porque según el dueño siempre hay sobrestock, y un stock mínimo de 30 m². Donde faltaban precios por m²
+    de portón se pusieron unos provisionales (2.470 / 2.500 / 2.500 Bs), y el Cedro de ejemplo quedó desactivado.
+  - **Pendiente del negocio:** reemplazar los precios provisionales por los del dueño (también los del elevadizo);
+    confirmar si la «tarara» de los parques es la amarilla, la colorada o las dos; fotos de 2 diseños más de elevadizo
+    y 1 más de batiente (para tener 3 por tipo); el motor del elevadizo, si se vende (hoy solo la puerta de ingreso es
+    compatible; se agrega como accesorio, sin precio); y probar el flujo con la encargada de ventas.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
