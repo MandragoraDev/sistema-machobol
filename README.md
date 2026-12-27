@@ -68,6 +68,11 @@ pagar. Antes de operar con clientes reales, ejecuta una sola vez
 [docs/supabase/limpiar-datos-de-prueba.sql](docs/supabase/limpiar-datos-de-prueba.sql) en el SQL Editor: borra todo eso,
 desactiva el Cedro de ejemplo y conserva el catálogo, los materiales del dueño con sus precios y el Administrador.
 
+Para cargar el inventario, ejecuta [docs/supabase/cargar-inventario-inicial.sql](docs/supabase/cargar-inventario-inicial.sql)
+en el SQL Editor. Deja activos los 12 materiales del dueño y les registra un conteo inicial abundante (154,84 m² cada
+uno), con stock mínimo y precios provisionales donde falten. Se puede volver a ejecutar sin duplicar el stock, también
+después de la limpieza.
+
 Edita `backend/.env`:
 
 - `DATABASE_URL`: la cadena de Supabase descrita arriba (o, para trabajar sin conexión, un PostgreSQL local; ver `.env.example`).

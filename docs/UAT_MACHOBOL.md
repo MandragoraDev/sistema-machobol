@@ -21,7 +21,8 @@ La validación del Sprint 7 (del 14 al 23 de diciembre) se hace sobre el **siste
    - Con un número real del negocio no hay límite.
 7. **Datos de prueba:** los pedidos se crean conversando con el asistente, como lo haría un cliente. No se corre
    `npm run demo:pedidos` contra Supabase: crea pedidos y consume madera, y el historial inmutable no deja borrarlos.
-   Al terminar la validación se limpian con `docs/supabase/limpiar-datos-de-prueba.sql`.
+   Al terminar la validación se limpian con `docs/supabase/limpiar-datos-de-prueba.sql`. El inventario se carga con
+   `docs/supabase/cargar-inventario-inicial.sql`, antes de la validación y otra vez después de la limpieza.
 
 **Variante local (desarrollo):**
 - Levanta los servicios como dice el [README](../README.md): API, panel y, para los casos del asistente, Rasa y el

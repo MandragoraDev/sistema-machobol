@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 27 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material, la situación actual del inventario el portón elevadizo con la propuesta de Ventas y los accesorios sin precio fijo: secciones 12 a 25).
+**Fecha de corte:** 27 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material, la situación actual del inventario, el portón elevadizo con la propuesta de Ventas, los accesorios sin precio fijo y el inventario inicial: secciones 12 a 26).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -1147,3 +1147,31 @@ puerta de ingreso 696 Bs): quedan solo como ejemplo en las pruebas unitarias del
 - **Pruebas del backend:** 243 en 22 suites (nuevas: un accesorio sin precio no suma, y uno que vuelve a tener precio
   se suma).
 - **Guía UAT:** 45 casos (UAT-38 actualizado).
+
+## 26. Inventario inicial con los materiales del dueño
+
+**Afecta a:** puesta en marcha del inventario (sección 23), datos de la demostración y de la validación.
+
+**Qué dijo el dueño** (27 de diciembre): en el taller siempre hay sobrestock de madera.
+
+**Qué se cargó:** los 12 materiales de sus listas (sección 23): las 10 maderas de portones, el aluminio y el cuchi de
+los parques. Se cargan con [docs/supabase/cargar-inventario-inicial.sql](supabase/cargar-inventario-inicial.sql), en el
+SQL Editor de Supabase:
+- **Un solo stock por material.** Cada material tiene su propio stock en m², porque cada uno tiene su precio y no se
+  reemplazan entre sí. Al iniciar la producción, el sistema descuenta el área del portón del material que eligió Ventas.
+- **Conteo inicial:** a cada material se le registra un ingreso de troca de 250 piezas de 8″ × 10 pies, que equivale a
+  154,84 m², con el motivo «Inventario inicial». Un portón típico (4 × 2,2 m) gasta 9,68 m² con la merma del 10 %, y
+  uno grande (5 × 2,5 m), 13,75 m², así que cada material alcanza para unos 10 portones grandes. Son cantidades de
+  demostración, acordes con el sobrestock, no un conteo real.
+- **Stock mínimo:** 30 m² en todos, unos 3 portones. Con este sobrestock casi nunca se llega al mínimo: el aviso de
+  stock bajo se demuestra con un ajuste (UAT-43).
+- **Precios provisionales:** donde faltaba precio, se puso el de referencia de gerencia (corredizo 2.470 y batiente
+  2.500 Bs/m²). El elevadizo lleva 2.500, igual que el batiente, hasta que el dueño dé el suyo. No se pisan los precios
+  que el Admin ya había cargado, como los del tajibo. Se cambian en Inventario › Editar. El cuchi no lleva precios de
+  portón: es solo para parques.
+- **Cedro:** queda inactivo, porque no está en las listas del dueño.
+
+**Se puede volver a ejecutar:** solo registra el conteo en los materiales con menos de 100 m², así que no duplica el
+stock. Después de `limpiar-datos-de-prueba.sql`, que deja el stock en 0, se vuelve a ejecutar.
+
+**Cifras nuevas:** sin cambios en migraciones, endpoints ni pruebas. Es una carga de datos, no un cambio del sistema.
