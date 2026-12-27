@@ -44,7 +44,10 @@ function Solicitud({ pedido }) {
   );
 }
 
-/** Precio sugerido (interno) con el material, las medidas y los accesorios elegidos: el cliente no lo ve. */
+/**
+ * Precio sugerido (interno) con el material y las medidas: el cliente no lo ve. Los accesorios sin precio fijo (desde el
+ * 2026-12-27) no se suman: su costo lo agrega la encargada al precio que cotiza.
+ */
 function Sugerido({ calculo, error, onUsar }) {
   if (error) return <ErrorApi error={error} />;
   if (!calculo) {
@@ -58,9 +61,13 @@ function Sugerido({ calculo, error, onUsar }) {
         <li>
           Portón: {formatearM2(calculo.area_m2)} × {formatearBs(calculo.precio_m2)} Bs/m² = {formatearBs(calculo.subtotal_base)} Bs
         </li>
-        {calculo.adicionales.map((a) => <li key={a.codigo}>{a.nombre}: {formatearBs(a.precio)} Bs</li>)}
+        {calculo.adicionales.map((a) => (
+          <li key={a.codigo}>{a.nombre}: {a.precio == null ? 'sin precio fijo, no está sumado' : `${formatearBs(a.precio)} Bs`}</li>
+        ))}
       </ul>
-      <p className="mt-1 text-xs text-stone-500">Con los precios del catálogo. El cliente no lo ve.</p>
+      <p className="mt-1 text-xs text-stone-500">
+        Con los precios del catálogo{calculo.adicionales.some((a) => a.precio == null) ? ', sin los accesorios' : ''}. El cliente no lo ve.
+      </p>
       <button type="button" className={`${claseEnlace} mt-1 text-xs`} onClick={() => onUsar(Number(calculo.total_exacto).toFixed(2))}>
         Usar el sugerido
       </button>
@@ -71,9 +78,9 @@ function Sugerido({ calculo, error, onUsar }) {
 /**
  * Propuesta para un portón pedido por WhatsApp (Admin y Ventas, 2026-12-23). El cliente eligió el tipo, el diseño y sus
  * medidas referenciales; aquí la encargada elige el material (con un diseño del catálogo, solo los de su material),
- * corrige las medidas si hace falta, marca los accesorios y ve el precio sugerido interno. Envía su precio con el detalle
- * de la propuesta (qué incluye, plazos, otras opciones): el cliente recibe la proforma por WhatsApp, con la pregunta para
- * agendar la reunión. Como le llega al cliente, se confirma antes.
+ * corrige las medidas si hace falta, marca los accesorios (sin precio fijo: su costo lo pone ella) y ve el precio sugerido
+ * interno. Envía su precio con el detalle de la propuesta (qué incluye, plazos, otras opciones): el cliente recibe la
+ * proforma por WhatsApp, con la pregunta para agendar la reunión. Como le llega al cliente, se confirma antes.
  */
 export default function EnviarCotizacion({ pedido, onHecho }) {
   const tipo = pedido.producto.tipo_porton;
@@ -230,11 +237,15 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
         {accesorios?.length > 0 && (
           <fieldset>
             <legend className="mb-1 text-sm font-medium text-stone-700">Accesorios</legend>
+            {accesorios.some((a) => a.precio == null) && (
+              <p className="mb-1 text-xs text-stone-500">Su precio varía: el costo de los que marques lo incluyes en el precio a cotizar.</p>
+            )}
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {accesorios.map((a) => (
                 <label key={a.codigo} className="flex items-center gap-2 text-sm text-stone-700">
                   <input type="checkbox" checked={form.accesorios.includes(a.codigo)} onChange={() => alternarAccesorio(a.codigo)} />
-                  {a.nombre} <span className="tabular-nums text-stone-500">({formatearBs(a.precio)} Bs)</span>
+                  {a.nombre}
+                  {a.precio != null && <span className="tabular-nums text-stone-500">({formatearBs(a.precio)} Bs)</span>}
                 </label>
               ))}
             </div>

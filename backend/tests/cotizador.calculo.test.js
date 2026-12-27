@@ -1,6 +1,7 @@
 const { cotizarPorton, maderaRequerida } = require('../src/modules/cotizador/cotizador.calculo');
 
-// Productos y catálogo del seed, con los valores como los entrega PostgreSQL (NUMERIC → texto).
+// Productos y catálogo, con los valores como los entrega PostgreSQL (NUMERIC → texto). Los accesorios del seed ya no
+// tienen precio fijo (2026-12-27); estos precios de ejemplo prueban que, si vuelven a tenerlo, se suma exacto.
 // El precio por m² ya no es del producto: depende de la madera elegida (Cedro: 2.470 corredizo, 2.500 batiente).
 const CORREDIZO = { nombre: 'Portón Corredizo', tipo_porton: 'CORREDIZO', modo_precio: 'POR_M2', factor_consumo: '1.000', merma_pct: '10.00' };
 const BATIENTE = { ...CORREDIZO, nombre: 'Portón Batiente', tipo_porton: 'BATIENTE' };
@@ -74,6 +75,12 @@ describe('Validaciones', () => {
   it('acepta la puerta de ingreso en ambos tipos', () => {
     expect(cotizarPorton({ ...base, anchoM: 4, altoM: 2.2, accesorios: [PUERTA] }).total_adicionales).toBe('696.00');
     expect(cotizarPorton({ producto: BATIENTE, precioM2: '2500.00', anchoM: 3, altoM: 2, accesorios: [PUERTA] }).total_adicionales).toBe('696.00');
+  });
+
+  it('un accesorio sin precio fijo se anota, pero no suma nada al total', () => {
+    const c = cotizarPorton({ ...base, anchoM: 4, altoM: 2.2, accesorios: [{ ...MOTOR_CORREDIZO, precio: null }, PUERTA] });
+    expect(c.adicionales.map((a) => [a.codigo, a.precio])).toEqual([['MOTOR_CORREDIZO', null], ['PUERTA_INGRESO', '696.00']]);
+    expect([c.subtotal_base, c.total_adicionales, c.total_final]).toEqual(['21736.00', '696.00', '22432.00']);
   });
 
   it('no permite elegir un recargo como si fuera accesorio', () => {

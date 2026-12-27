@@ -48,7 +48,7 @@ async function accesoriosActivosPorCodigo(codigos) {
   return rows;
 }
 
-/** Accesorios activos compatibles con un tipo de portón (los de cualquier tipo y los propios), con su precio. */
+/** Accesorios activos compatibles con un tipo de portón (los de cualquier tipo y los propios), con su precio o NULL. */
 async function accesoriosCompatibles(tipoPorton) {
   const { rows } = await query(
     `SELECT codigo, nombre, precio

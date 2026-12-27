@@ -2,7 +2,7 @@
 -- MACHOBOL: creación completa de la base de datos en Supabase (SQL Editor)
 --
 -- Ejecutar UNA sola vez, sobre un proyecto vacío. Todo corre en una transacción: si algo falla, no queda nada a medias.
--- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-23 (15 migraciones).
+-- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-27 (16 migraciones).
 -- No editar a mano: los cambios futuros se hacen con una migración nueva y `npm run db:migrate`.
 --
 -- Después de ejecutarlo, falta solo el usuario Administrador: lo crea `npm run db:seed` con los datos del .env
@@ -937,6 +937,23 @@ ALTER TABLE pedidos
 INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620814000_porton-elevadizo-y-propuesta-de-ventas', now());
 
 -- ====================================================================================================
+-- Migración 1793620815000_accesorios-sin-precio-fijo
+-- ====================================================================================================
+
+-- Accesorios sin precio fijo (pedido del dueño, 2026-12-27). El precio del motor, de la puerta peatonal y de los demás
+-- accesorios varía, así que no hay un precio de catálogo: Ventas los marca en su propuesta (salen en la proforma y en
+-- la ficha del pedido) y su costo lo incluye en el precio que cotiza.
+
+-- 1. El precio del accesorio pasa a ser opcional: NULL = sin precio fijo, el cotizador no lo suma. Se borran los de hoy.
+ALTER TABLE accesorios ALTER COLUMN precio DROP NOT NULL;
+UPDATE accesorios SET precio = NULL WHERE tipo_adicional = 'ACCESORIO';
+
+-- 2. En el pedido, un accesorio sin precio fijo se guarda sin precio. Los pedidos anteriores conservan el que se congeló.
+ALTER TABLE pedido_accesorios ALTER COLUMN precio_aplicado DROP NOT NULL;
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620815000_accesorios-sin-precio-fijo', now());
+
+-- ====================================================================================================
 -- Datos base del sistema (equivalente a `npm run db:seed`, sin el usuario Administrador)
 -- ====================================================================================================
 
@@ -987,12 +1004,13 @@ FROM categorias_producto c, (VALUES
 WHERE c.nombre = 'Parques infantiles'
 ON CONFLICT (nombre) DO NOTHING;
 
-INSERT INTO accesorios (codigo, nombre, tipo_adicional, precio, tipo_porton_compatible)
-SELECT codigo, nombre, tipo::tipo_adicional, precio, compatible::tipo_porton FROM (VALUES
-  ('MOTOR_CORREDIZO', 'Motor para portón corredizo', 'ACCESORIO', 1740, 'CORREDIZO'),
-  ('MOTOR_BATIENTE', 'Motor para portón batiente', 'ACCESORIO', 2088, 'BATIENTE'),
-  ('PUERTA_INGRESO', 'Puerta de ingreso peatonal', 'ACCESORIO', 696, NULL)
-) AS v(codigo, nombre, tipo, precio, compatible)
+-- Accesorios sin precio fijo (2026-12-27): su precio varía, así que Ventas lo incluye en el precio que cotiza.
+INSERT INTO accesorios (codigo, nombre, tipo_adicional, tipo_porton_compatible)
+SELECT codigo, nombre, tipo::tipo_adicional, compatible::tipo_porton FROM (VALUES
+  ('MOTOR_CORREDIZO', 'Motor para portón corredizo', 'ACCESORIO', 'CORREDIZO'),
+  ('MOTOR_BATIENTE', 'Motor para portón batiente', 'ACCESORIO', 'BATIENTE'),
+  ('PUERTA_INGRESO', 'Puerta de ingreso peatonal', 'ACCESORIO', NULL)
+) AS v(codigo, nombre, tipo, compatible)
 ON CONFLICT (codigo) DO NOTHING;
 
 INSERT INTO estados_pedido (codigo, nombre, descripcion) VALUES

@@ -63,11 +63,14 @@ function maderaRequerida(producto, anchoM, altoM) {
  *   total_final   = subtotal_base + accesorios + recargos    (= total_exacto)
  *   madera        = área × factor_consumo × (1 + merma_pct / 100)
  *
+ * Un accesorio sin precio fijo (precio NULL, desde el 2026-12-27: el del motor o la puerta varía) no suma nada: se
+ * anota en el pedido y Ventas incluye su costo en el precio que cotiza.
+ *
  * @param producto   fila de `productos` (tipo_porton, factor_consumo y merma_pct como texto NUMERIC)
  * @param precioM2   precio por m² de la madera elegida para ese tipo de portón (texto NUMERIC)
  * @param anchoM     ancho en metros, con 2 decimales como máximo
  * @param altoM      alto en metros, con 2 decimales como máximo
- * @param accesorios filas de `accesorios` elegidas por el cliente (tipo ACCESORIO)
+ * @param accesorios filas de `accesorios` elegidas por Ventas (tipo ACCESORIO; con precio NULL si no tiene precio fijo)
  * @param recargos   filas de `accesorios` de tipo RECARGO que corresponden (p. ej. transporte)
  */
 function cotizarPorton({ producto, precioM2, anchoM, altoM, accesorios = [], recargos = [] }) {
@@ -85,8 +88,8 @@ function cotizarPorton({ producto, precioM2, anchoM, altoM, accesorios = [], rec
   // Medio centavo no se puede cobrar: el subtotal se redondea al centavo más cercano.
   const subtotalBase = dividirRedondeando(areaCm2 * precio, 10_000n);
 
-  const adicionales = [...accesorios, ...recargos].map((a) => ({ ...a, centavos: aEntero(a.precio, 2) }));
-  const totalAdicionales = adicionales.reduce((suma, a) => suma + a.centavos, 0n);
+  const adicionales = [...accesorios, ...recargos].map((a) => ({ ...a, centavos: a.precio == null ? null : aEntero(a.precio, 2) }));
+  const totalAdicionales = adicionales.reduce((suma, a) => suma + (a.centavos ?? 0n), 0n);
   const total = subtotalBase + totalAdicionales;
 
   return {
@@ -101,7 +104,7 @@ function cotizarPorton({ producto, precioM2, anchoM, altoM, accesorios = [], rec
       codigo: a.codigo,
       nombre: a.nombre,
       tipo_adicional: a.tipo_adicional,
-      precio: aTexto(a.centavos, 2),
+      precio: a.centavos == null ? null : aTexto(a.centavos, 2),
     })),
     total_adicionales: aTexto(totalAdicionales, 2),
     total_exacto: aTexto(total, 2),

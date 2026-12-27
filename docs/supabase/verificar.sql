@@ -21,7 +21,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          CROSS JOIN LATERAL aclexplode(c.relacl) a
          WHERE n.nspname = 'public' AND c.relkind = 'r'
            AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated')))),
-    (4, 'Migraciones registradas', 15,
+    (4, 'Migraciones registradas', 16,
         (SELECT count(*) FROM public.pgmigrations)),
     (5, 'Tipos enumerados', 9,
         (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
@@ -37,7 +37,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
     (9,  'Productos (3 portones y 8 parques)', 11, (SELECT count(*) FROM public.productos)),
     (10, 'Maderas',                     1, (SELECT count(*) FROM public.inventario_madera)),
     (11, 'Precios por madera',          2, (SELECT count(*) FROM public.precios_porton)),
-    (12, 'Accesorios',                  3, (SELECT count(*) FROM public.accesorios)),
+    (12, 'Accesorios (sin precio fijo)', 3, (SELECT count(*) FROM public.accesorios WHERE precio IS NULL)),
     (13, 'Estados del pedido',          9, (SELECT count(*) FROM public.estados_pedido)),
     (14, 'Fases de producción',        11, (SELECT count(*) FROM public.fases_produccion)),
     (15, 'Datos del negocio',           1, (SELECT count(*) FROM public.configuracion_negocio)),

@@ -105,7 +105,9 @@ function detalle(doc, pedido, y) {
   }
   for (const adicional of pedido.adicionales) {
     doc.moveTo(X, y).lineTo(X + ANCHO, y).lineWidth(0.5).strokeColor(COLOR.linea).stroke();
-    y = fila(doc, y, [adicional.nombre, '1', bs(adicional.precio), bs(adicional.precio)]);
+    // Sin precio fijo (desde el 2026-12-27): no suma al total y su precio se acuerda con el asesor.
+    const precio = adicional.precio == null ? 'A acordar' : bs(adicional.precio);
+    y = fila(doc, y, [adicional.nombre, '1', precio, precio]);
   }
   doc.moveTo(X, y).lineTo(X + ANCHO, y).lineWidth(1).strokeColor(COLOR.primario).stroke();
   return y + 12;

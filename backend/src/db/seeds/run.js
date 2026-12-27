@@ -55,10 +55,11 @@ function rutasFotos({ codigo, fotos }) {
   return Array.from({ length: fotos }, (_, i) => `parques/${slug}-${i + 1}.jpg`);
 }
 
+// Accesorios sin precio fijo (2026-12-27): su precio varía, así que Ventas lo incluye en el precio que cotiza.
 const ACCESORIOS = [
-  { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', tipo_adicional: 'ACCESORIO', precio: 1740, tipo_porton_compatible: 'CORREDIZO' },
-  { codigo: 'MOTOR_BATIENTE', nombre: 'Motor para portón batiente', tipo_adicional: 'ACCESORIO', precio: 2088, tipo_porton_compatible: 'BATIENTE' },
-  { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', tipo_adicional: 'ACCESORIO', precio: 696, tipo_porton_compatible: null },
+  { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', tipo_adicional: 'ACCESORIO', precio: null, tipo_porton_compatible: 'CORREDIZO' },
+  { codigo: 'MOTOR_BATIENTE', nombre: 'Motor para portón batiente', tipo_adicional: 'ACCESORIO', precio: null, tipo_porton_compatible: 'BATIENTE' },
+  { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', tipo_adicional: 'ACCESORIO', precio: null, tipo_porton_compatible: null },
 ];
 
 const ESTADOS_PEDIDO = [

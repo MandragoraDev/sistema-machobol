@@ -1,6 +1,6 @@
 # MACHOBOL: cambios para incorporar al documento del proyecto de grado
 
-**Fecha de corte:** 23 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material, la situación actual del inventario y el portón elevadizo con la propuesta de Ventas: secciones 12 a 24).
+**Fecha de corte:** 27 de diciembre de 2026 (Sprint 6 terminado; Sprint 7 en curso: catálogo de parques, anulación de pedidos y reportes listos, guía UAT al día, pruebas de estrés, indicadores, reentrenamiento, registro de no entendidos, parques por gama, cotización de portones por Ventas, diseños de portón con su material, la situación actual del inventario el portón elevadizo con la propuesta de Ventas y los accesorios sin precio fijo: secciones 12 a 25).
 
 Cada sección dice qué cambió, por qué y en qué parte del documento suele ir. Si algo ya está escrito en el
 documento, se omite. Todos los datos están verificados sobre el sistema desplegado; no hay estimaciones salvo donde se
@@ -1070,7 +1070,8 @@ escribió, entre comillas.
 
 **Endpoints:**
 - Sale `GET /api/internal/maderas`: el asistente ya no pregunta la madera, y el catálogo que recibe no lista maderas.
-- Nuevo `GET /api/cotizaciones/accesorios?tipo_porton=…` (panel): accesorios compatibles con su precio.
+- Nuevo `GET /api/cotizaciones/accesorios?tipo_porton=…` (panel): accesorios compatibles (sin precio fijo desde el
+  2026-12-27, sección 25).
 - `POST /api/ventas/pedidos/:codigo/cotizar` recibe la propuesta completa: material, medidas, accesorios, precio y
   detalle.
 - `POST /api/internal/solicitudes-porton` recibe el tipo, las medidas, el diseño, la ubicación y las observaciones.
@@ -1100,8 +1101,8 @@ su columna. La ficha de una solicitud muestra «Por cotizar» en el precio hasta
   elevadizo: no hay material con precio para ese tipo.
 - **Fotos:** hay 3 diseños de corredizo, 2 de batiente y 1 de elevadizo. Para mostrar tres por tipo faltan 1 de
   batiente y 2 de elevadizo.
-- **Motor del elevadizo:** el catálogo no lo tiene (solo la puerta de ingreso es compatible). Si se vende, hace falta
-  su precio para agregarlo con una migración.
+- **Motor del elevadizo:** el catálogo no lo tiene (solo la puerta de ingreso es compatible). Si se vende, se agrega
+  como accesorio con una migración; desde la sección 25, sin precio.
 
 **Figuras:** actualizar el diagrama de actividades de la cotización de un portón (sin las preguntas de madera y
 accesorios; con «armar la propuesta» de Ventas) y el caso de uso «cotizar portón» del cliente y «enviar propuesta» de
@@ -1117,3 +1118,32 @@ Ventas.
   0,85; antes, 0,888) y de entidades 0,901 (antes, 0,898). La más baja es ahora `consultar_productos` (0,765), y
   `ver_cotizacion` subió a 0,769.
 - **Guía UAT:** 45 casos (UAT-06 a 08, 38, 39 y 42 actualizados; UAT-44 y 45 nuevos).
+
+## 25. Accesorios sin precio fijo
+
+**Afecta a:** cotizador de portones (sección 2.1 del plan), modelo de datos, panel de Ventas, proforma y casos UAT.
+
+**Qué pidió el dueño** (27 de diciembre): que el motor, la puerta peatonal y los demás accesorios no tengan precios
+establecidos, porque «eso igual varía».
+
+**Qué cambió:**
+- Los accesorios siguen en el catálogo y Ventas los sigue marcando en la propuesta: salen en la proforma («Con motor
+  para portón corredizo») y en la ficha del pedido, para que el taller sepa qué lleva el portón. Lo que ya no tienen
+  es precio: su costo lo incluye la encargada en el precio que cotiza.
+- El precio sugerido (interno) es solo el del portón: área × precio por m² del material. Junto a cada accesorio
+  marcado dice «sin precio fijo, no está sumado».
+- Si más adelante un accesorio vuelve a tener precio, el cotizador lo suma solo, sin cambiar el código.
+- Los pedidos anteriores conservan el precio del accesorio con que se cotizaron.
+
+**Modelo de datos:** migración 16 (`1793620815000_accesorios-sin-precio-fijo`). `accesorios.precio` y
+`pedido_accesorios.precio_aplicado` pasan a admitir NULL (sin precio fijo) y se borran los precios de los tres
+accesorios (motor corredizo, motor batiente y puerta de ingreso). La reversión vuelve a poner los precios de ejemplo.
+
+**Reemplaza** los precios de accesorios de la sección 2.1 del plan (motor corredizo 1.740, motor batiente 2.088 y
+puerta de ingreso 696 Bs): quedan solo como ejemplo en las pruebas unitarias del cotizador.
+
+**Cifras nuevas:**
+- **Migraciones:** 16.
+- **Pruebas del backend:** 243 en 22 suites (nuevas: un accesorio sin precio no suma, y uno que vuelve a tener precio
+  se suma).
+- **Guía UAT:** 45 casos (UAT-38 actualizado).

@@ -90,7 +90,10 @@ async function registrarPropuesta(client, id, { cotizacion, precio, nota, usuari
   );
 }
 
-/** Accesorios y recargos con su precio congelado: si el catálogo cambia después, la cotización no se altera. */
+/**
+ * Accesorios y recargos con su precio congelado (NULL si no tiene precio fijo): si el catálogo cambia después, la
+ * cotización no se altera.
+ */
 async function insertarAdicionales(client, pedidoId, adicionales) {
   for (const adicional of adicionales) {
     await client.query(

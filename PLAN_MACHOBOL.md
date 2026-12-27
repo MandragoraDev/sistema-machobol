@@ -123,11 +123,14 @@ Todos los montos están en **bolivianos (Bs)**. El sistema no maneja otras moned
 ```
 área_m2        = alto_m × ancho_m
 subtotal_base  = área_m2 × precio_m2 de la madera elegida   (Cedro 1″: Corredizo 2,470 Bs/m² · Batiente 2,500 Bs/m²)
-adicionales    = Σ accesorios                 (Motor corredizo +1,740 · Motor batiente +2,088 · Puerta ingreso +696)
+adicionales    = Σ accesorios con precio fijo (desde el 2026-12-27 ninguno lo tiene: Ventas los incluye en su precio)
 total_exacto   = subtotal_base + adicionales  (precio referencial de la cotización, exacto, sin redondeo)
 total_final    = precio final acordado        (nace igual a total_exacto; el Admin lo cambia con motivo, Sprint 6)
 ```
 
+- **Accesorios sin precio fijo (2026-12-27, pedido del dueño):** el precio del motor, de la puerta peatonal y de los
+  demás accesorios varía. Ventas los marca en la propuesta (salen en la proforma y en la ficha) y su costo lo incluye
+  en el precio que cotiza; el precio sugerido no los suma. Si un accesorio vuelve a tener precio, se suma solo.
 - **Venta con reunión (2026-11-25):** la cotización es un precio referencial. El precio final, el traslado fuera de la
   ciudad (a 45 minutos o más) y los pagos se acuerdan con el asesor. Se retiró el recargo fijo de 150 Bs.
 
@@ -145,7 +148,8 @@ total_final    = precio final acordado        (nace igual a total_exacto; el Adm
 - Accesorios y recargos viven en la misma tabla (`accesorios.tipo_adicional` = `ACCESORIO` | `RECARGO`). Hoy no hay
   recargos activos: el de transporte quedó inactivo (las cotizaciones anteriores lo conservan).
 
-**Casos de prueba de referencia (Bs, madera Cedro 1″):**
+**Casos de prueba de referencia (Bs, madera Cedro 1″; los accesorios, con los precios de ejemplo que tenían hasta el
+2026-12-27):**
 
 | Tipo | Alto × Ancho | Área | Base | Adicionales | Total referencial |
 |---|---|---|---|---|---|
@@ -867,12 +871,16 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     - Pruebas: 241 del backend y 103 del asistente; guía UAT: 45 casos (UAT-06 a 08, 38, 39 y 42 actualizados; UAT-44 y
       45 nuevos). NLU reentrenado (ejemplos del elevadizo y del aluminio; 566 ejemplos): F1 de intenciones 0,892 y de
       entidades 0,901.
+  - **Accesorios sin precio fijo (2026-12-27, pedido del dueño):** «eso igual varía». Migración 16
+    (`1793620815000_accesorios-sin-precio-fijo`): `accesorios.precio` y `pedido_accesorios.precio_aplicado` pasan a
+    ser opcionales y los precios de los accesorios se borran. El cotizador no suma un accesorio sin precio; el panel ya
+    no muestra precios en los accesorios y avisa que su costo va en el precio a cotizar. Pruebas del backend: 243.
   - **Pendiente del negocio:** cargar en Inventario las maderas y el aluminio con sus precios por m² de portón
     (sugeridos, internos; las de solo parque, sin precios), también los del **elevadizo** (sin ellos, Ventas no puede
     proponer un elevadizo), el conteo inicial y el stock mínimo de cada una; desactivar el Cedro de ejemplo; confirmar
     si la «tarara» de los parques es la amarilla, la colorada o las dos; fotos de 2 diseños más de elevadizo y 1 más de
-    batiente (para tener 3 por tipo); precio del motor del elevadizo, si se vende (hoy solo la puerta de ingreso es
-    compatible); y probar el flujo con la encargada de ventas.
+    batiente (para tener 3 por tipo); el motor del elevadizo, si se vende (hoy solo la puerta de ingreso es compatible;
+    se agrega como accesorio, sin precio); y probar el flujo con la encargada de ventas.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
@@ -927,7 +935,7 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | Tema | Decisión | Dónde se aplica |
 |---|---|---|
 | **Moneda** | Todo el sistema opera solo en bolivianos (Bs), sin tipo de cambio. | Todos los montos; `pagos_qr.monto` |
-| **Precios** | Cedro 1″: corredizo 2,470 Bs/m², batiente 2,500 Bs/m²; motor corredizo 1,740; motor batiente 2,088; puerta de ingreso 696. Cada madera tiene su propio precio por m², que fija el Admin. | Seed de `precios_porton` y `accesorios`; panel de Inventario |
+| **Precios** | Cedro 1″: corredizo 2,470 Bs/m², batiente 2,500 Bs/m²; ~~motor corredizo 1,740; motor batiente 2,088; puerta de ingreso 696~~ (**desde el 2026-12-27 los accesorios no tienen precio fijo**: Ventas los incluye en su precio). Cada madera tiene su propio precio por m², que fija el Admin. | Seed de `precios_porton` y `accesorios`; panel de Inventario |
 | **Redondeo** | ~~Al múltiplo de 100 Bs~~. **Eliminado el 2026-11-06: se cobra el monto exacto**, con centavos. | Cotizador; migración `1793620805000` |
 | **Madera** | ~~El cliente elige la madera; el bot ofrece las que tienen precio para ese portón.~~ **Desde el 2026-12-23 (segunda reunión):** el bot no pregunta la madera ni los accesorios; Ventas los propone en la proforma, y el diseño define el material que puede proponer (uno de aluminio, solo aluminio; uno de madera, solo maderas). Maderas de portón del dueño: tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y roble, más el aluminio; de parque: cuchi, paquio, tarara, tajibo, curupau y cuta (sin precio de portón no se pueden proponer). | `precios_porton` + `GET /api/cotizaciones/maderas`; migraciones 14 y 15 |
 | **Fases** | Las 11 fases de §2.4 son definitivas. | Seed de `fases_produccion` |

@@ -28,7 +28,7 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
   const crearPedido = (cuerpo = {}) => conToken(ventas, 'post', '/api/pedidos').send({ ...SOLICITUD, cliente_id: cliente.id, ...cuerpo });
 
   describe('POST /api/cotizaciones/calcular', () => {
-    it('devuelve el desglose exacto en Bs, sin redondeo y sin guardar nada; fuera de la ciudad no suma nada', async () => {
+    it('devuelve el desglose exacto en Bs, sin redondeo y sin guardar nada; el motor (sin precio fijo) y fuera de la ciudad no suman', async () => {
       const res = await conToken(ventas, 'post', '/api/cotizaciones/calcular').send({ ...SOLICITUD, fuera_ciudad: true });
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({
@@ -38,17 +38,27 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
         precio_m2: '2470.00',
         subtotal_base: '21736.00',
         adicionales: [
-          { codigo: 'MOTOR_CORREDIZO', tipo_adicional: 'ACCESORIO', precio: '1740.00' },
+          { codigo: 'MOTOR_CORREDIZO', tipo_adicional: 'ACCESORIO', precio: null },
         ],
         fuera_ciudad: true,
-        total_adicionales: '1740.00',
-        total_exacto: '23476.00',
-        total_final: '23476.00',
+        total_adicionales: '0.00',
+        total_exacto: '21736.00',
+        total_final: '21736.00',
         madera_requerida_m2: '9.6800',
       });
       expect(res.body.ajuste_redondeo).toBeUndefined();
       const { rows: [{ total }] } = await db.query('SELECT count(*)::int AS total FROM pedidos');
       expect(total).toBe(0);
+    });
+
+    it('si un accesorio vuelve a tener precio fijo, se suma al total', async () => {
+      await db.query("UPDATE accesorios SET precio = 1740 WHERE codigo = 'MOTOR_CORREDIZO'");
+      try {
+        const res = await conToken(ventas, 'post', '/api/cotizaciones/calcular').send(SOLICITUD);
+        expect(res.body).toMatchObject({ adicionales: [{ precio: '1740.00' }], total_adicionales: '1740.00', total_final: '23476.00' });
+      } finally {
+        await db.query("UPDATE accesorios SET precio = NULL WHERE codigo = 'MOTOR_CORREDIZO'");
+      }
     });
 
     it('rechaza un motor incompatible, la falta de madera y el acceso del Taller', async () => {
@@ -94,12 +104,12 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
       expect(batiente.body[0].stock_suficiente).toBeUndefined();
     });
 
-    it('GET /api/cotizaciones/accesorios ofrece los accesorios compatibles con el tipo de portón, con su precio', async () => {
+    it('GET /api/cotizaciones/accesorios ofrece los accesorios compatibles con el tipo de portón, sin precio fijo', async () => {
       const corredizo = await conToken(ventas, 'get', '/api/cotizaciones/accesorios').query({ tipo_porton: 'CORREDIZO' });
       expect(corredizo.status).toBe(200);
       expect(corredizo.body).toEqual([
-        { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', precio: '1740.00' },
-        { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', precio: '696.00' },
+        { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', precio: null },
+        { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', precio: null },
       ]);
       // El elevadizo todavía no tiene motor en el catálogo: solo la puerta de ingreso, que sirve para cualquiera.
       const elevadizo = await conToken(ventas, 'get', '/api/cotizaciones/accesorios').query({ tipo_porton: 'ELEVADIZO' });
@@ -136,8 +146,8 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
         canal: 'PANEL',
         cliente: { id: cliente.id, nombre: 'Juan Pérez' },
         precio_m2: '2470.00',
-        total_exacto: '23476.00',
-        total_final: '23476.00',
+        total_exacto: '21736.00',
+        total_final: '21736.00',
         madera: { id: cedro, nombre: 'Cedro 1″', requerida_m2: '9.6800' },
         observaciones: 'Cliente pide color nogal',
       });
@@ -160,14 +170,15 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
       await db.query("UPDATE accesorios SET precio = 5000 WHERE codigo = 'MOTOR_CORREDIZO'");
       try {
         const res = await conToken(ventas, 'get', `/api/pedidos/${codigo}`);
-        expect(res.body).toMatchObject({ precio_m2: '2470.00', adicionales: [{ precio: '1740.00' }], total_final: '23476.00' });
+        // El motor se cotizó sin precio fijo: aunque después se le ponga uno, el pedido no cambia.
+        expect(res.body).toMatchObject({ precio_m2: '2470.00', adicionales: [{ precio: null }], total_final: '21736.00' });
       } finally {
         await db.query(
           `UPDATE precios_porton pp SET precio_m2 = CASE pr.tipo_porton WHEN 'CORREDIZO' THEN 2470 ELSE 2500 END
            FROM productos pr WHERE pr.id = pp.producto_id AND pp.madera_id = $1`,
           [cedro],
         );
-        await db.query("UPDATE accesorios SET precio = 1740 WHERE codigo = 'MOTOR_CORREDIZO'");
+        await db.query("UPDATE accesorios SET precio = NULL WHERE codigo = 'MOTOR_CORREDIZO'");
       }
     });
 
@@ -187,7 +198,7 @@ describeConBD('Cotizador, precios por madera y pedidos desde el panel', () => {
       const res = await conToken(taller, 'get', `/api/pedidos/${codigo.toLowerCase()}`);
       expect(res.status).toBe(200);
       expect(res.body.adicionales.map((a) => a.codigo)).toEqual(['MOTOR_CORREDIZO']);
-      expect(res.body).toMatchObject({ fuera_ciudad: true, total_final: '23476.00', precio_acordado: false, reunion: { preferencia: null, fecha: null } });
+      expect(res.body).toMatchObject({ fuera_ciudad: true, total_final: '21736.00', precio_acordado: false, reunion: { preferencia: null, fecha: null } });
       expect((await conToken(taller, 'get', `/api/pedidos/MCH-${ANIO}-9999`)).status).toBe(404);
       expect((await conToken(taller, 'get', '/api/pedidos/PEDIDO-1')).status).toBe(400);
     });

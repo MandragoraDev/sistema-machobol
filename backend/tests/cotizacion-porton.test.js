@@ -38,7 +38,7 @@ describeConBD('Cotización de portones por Ventas', () => {
 
   const conToken = (token, metodo, ruta) => request(app)[metodo](`/api${ruta}`).set('Authorization', `Bearer ${token}`);
   const ficha = async (codigo) => (await conToken(admin, 'get', `/logistica/pedidos/${codigo}`)).body;
-  /** La propuesta de siempre: Cedro, las medidas del cliente y el motor (sugerido interno 23.476 Bs), a 23.500 Bs. */
+  /** La propuesta de siempre: Cedro, las medidas del cliente y el motor (sin precio fijo; sugerido interno 21.736 Bs), a 23.500 Bs. */
   const propuesta = (cambios = {}) => ({
     madera_id: cedro, ancho_m: 4, alto_m: 2.2, accesorios: ['MOTOR_CORREDIZO'], precio: 23500, desde: { estado: 'COTIZACION_SOLICITADA' }, ...cambios,
   });
@@ -183,9 +183,9 @@ describeConBD('Cotización de portones por Ventas', () => {
     expect(res.body).toMatchObject({
       estado: 'COTIZADO',
       madera: { id: cedro, nombre: 'Cedro 1″', requerida_m2: '9.6800' },
-      adicionales: [{ codigo: 'MOTOR_CORREDIZO', precio: '1740.00' }],
+      adicionales: [{ codigo: 'MOTOR_CORREDIZO', precio: null }], // sin precio fijo: Ventas lo incluyó en su precio
       precio_m2: '2470.00',
-      total_exacto: '23476.00', // el sugerido interno, con el material que eligió Ventas
+      total_exacto: '21736.00', // el sugerido interno, con el material que eligió Ventas y sin el motor
       total_final: '23500.00',
       precio_acordado: false,
       cotizacion: { precio: '23500.00', nota: 'Incluye la instalación y la pintura.\nGarantía de 1 año.', por: 'Encargada de Ventas', en: expect.any(String) },
