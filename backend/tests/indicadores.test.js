@@ -74,9 +74,10 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     const cedro = await idCedro();
     const porton = { tipo_porton: 'CORREDIZO', madera_id: cedro, ancho_m: 4, alto_m: 2.2, accesorios: [], fuera_ciudad: false };
 
-    // Ana: una conversación a las 7:00 y otra a las 10:00 (3 h después) que termina en un pedido con proforma.
-    await mensaje(a, 'IN', '07:00:00', texto('hola'));
-    await mensaje(a, 'OUT', '07:00:02', texto('¡Hola! Soy el asistente virtual'));
+    // Ana: una conversación a las 9:40 y otra a las 10:00 (20 min después, otra persona con el mismo celular) que
+    // termina en un pedido con proforma.
+    await mensaje(a, 'IN', '09:40:00', texto('hola'));
+    await mensaje(a, 'OUT', '09:40:02', texto('¡Hola! Soy el asistente virtual'));
     await mensaje(a, 'IN', '10:00:00', texto('quiero un portón'));
     await mensaje(a, 'OUT', '10:00:03', texto('¿Qué tipo de portón necesita?'));
     await mensaje(a, 'IN', '10:01:00', texto('xyzzy blorp'));
@@ -91,23 +92,24 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
     await db.query("UPDATE pedidos SET creado_en = '2026-11-20T10:05:00-04:00' WHERE codigo = $1", [codigos.p1]);
     await mensaje(a, 'OUT', '10:05:04', { type: 'document', document: { filename: `Proforma ${codigos.p1}.pdf` } });
     // Un mensaje que solo recibió una plantilla: no cuenta como respondido.
-    await mensaje(a, 'IN', '10:20:00', texto('gracias'));
-    await mensaje(a, 'OUT', '10:20:05', { type: 'template', template: { name: 'machobol_aviso_cliente' } });
+    await mensaje(a, 'IN', '10:10:00', texto('gracias'));
+    await mensaje(a, 'OUT', '10:10:05', { type: 'template', template: { name: 'machobol_aviso_cliente' } });
 
-    // Beto: una conversación; la segunda respuesta es la del asistente caído. Su parque no llegó a tener proforma.
+    // Beto: una conversación (10 min entre sus mensajes); la segunda respuesta es la del asistente caído. Su parque no
+    // llegó a tener proforma.
     await mensaje(b, 'IN', '11:00:00', texto('cuánto cuesta'));
     await mensaje(b, 'OUT', '11:00:10', texto('Fabricamos en madera:'));
-    await mensaje(b, 'IN', '11:30:00', texto('hola?'));
-    await mensaje(b, 'OUT', '11:30:01', texto('Disculpe, en este momento no puedo responderle. Ya avisé a un asesor'));
+    await mensaje(b, 'IN', '11:10:00', texto('hola?'));
+    await mensaje(b, 'OUT', '11:10:01', texto('Disculpe, en este momento no puedo responderle. Ya avisé a un asesor'));
     codigos.p2 = (await pedidosService.crearPedidoParque('MINI_KINDER', { clienteId: b.id, canal: 'WHATSAPP' })).codigo;
-    await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:31:00-04:00' WHERE codigo = $1", [codigos.p2]);
+    await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:11:00-04:00' WHERE codigo = $1", [codigos.p2]);
     // Beto también pidió un portón (sin precio en el bot): Ventas le envió su propuesta a las 12:00, 1 h después del
     // inicio de su conversación. Si estaba fuera de las 24 h, la proforma sale recién cuando él toca «Ver proforma».
     codigos.p6 = (await pedidosService.crearSolicitudPorton(
       { ...porton, direccion: 'Barrio Hamacas, calle 5' },
       { clienteId: b.id, canal: 'WHATSAPP' },
     )).codigo;
-    await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:32:00-04:00' WHERE codigo = $1", [codigos.p6]);
+    await db.query("UPDATE pedidos SET creado_en = '2026-11-20T11:12:00-04:00' WHERE codigo = $1", [codigos.p6]);
     await db.query(
       `UPDATE pedidos SET precio_cotizado = 22000, total_final = 22000, cotizado_en = '2026-11-20T12:00:00-04:00',
          madera_id = (SELECT id FROM inventario_madera WHERE especie = 'Cedro'), precio_m2_aplicado = 2470,
@@ -145,8 +147,8 @@ describeConBD('Indicadores de la tesis (npm run indicadores)', () => {
 
   it('I1 (Tabla 4): desde el inicio de la conversación hasta la proforma, o hasta la cotización de Ventas en un portón', async () => {
     const { cotizacion } = await calcularEnLectura();
-    // La conversación de Ana empezó a las 10:00 (la de las 7:00 es otra: pasaron 3 h) y la proforma salió a las 10:05:04:
-    // 304 s. La de Beto empezó a las 11:00 y Ventas le cotizó el portón a las 12:00: 3600 s. Su parque no tuvo proforma.
+    // La conversación de Ana empezó a las 10:00 (la de las 9:40 es otra: pasaron 20 min) y la proforma salió a las
+    // 10:05:04: 304 s. La de Beto empezó a las 11:00 y Ventas le cotizó el portón a las 12:00: 3600 s. Su parque no tuvo proforma.
     expect(cotizacion).toMatchObject({ n: 2, mediana: 1952, minimo: 304, maximo: 3600, pedidos: 3, sin_proforma: 1, por_ventas: 1 });
   });
 

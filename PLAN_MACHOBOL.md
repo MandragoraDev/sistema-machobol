@@ -766,8 +766,9 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     cualquier escritura.
   - **I2, Tabla 3:** de cada mensaje entrante a la siguiente respuesta saliente al mismo cliente, sin plantillas, en
     10 min como máximo.
-  - **I1, Tabla 4:** del inicio de la conversación (primer mensaje, o el primero tras 2 h, como la sesión de Rasa) al
-    envío de la proforma.
+  - **I1, Tabla 4:** del inicio de la conversación (primer mensaje, o el primero tras 15 min sin escribir) al envío de
+    la proforma. Eran 2 h, como la sesión de Rasa; se bajó a 15 min el 2026-12-27, porque en la prueba piloto varias
+    personas usan el mismo número.
   - **I2, Tabla 4:** quiebres de stock = pedidos que pasaron por `REVISION_STOCK` / pedidos que intentaron iniciar la
     producción.
   - **I3, Tabla 4:** trazabilidad completa = historial con alta, sin cambios faltantes, fases de a una y último registro

@@ -5,10 +5,11 @@ Cada caso tiene pasos y un resultado esperado; quien prueba marca **✔** o **�
 
 ## 1. Preparar el entorno
 
-La validación del Sprint 7 (del 14 al 23 de diciembre) se hace sobre el **sistema desplegado**: el panel en
-<https://machobol.duckdns.org> y el asistente en el WhatsApp del negocio.
+La validación del Sprint 7, antes de la primera defensa, se hace sobre el **sistema desplegado**: el panel en
+<https://machobol.duckdns.org> y el asistente en el WhatsApp del negocio. La jornada con clientes simulados, con sus
+guiones y el formulario, está en [JORNADA_DE_PRUEBAS.md](JORNADA_DE_PRUEBAS.md).
 
-1. **Versión:** el servidor tiene la última versión desplegada. Anota en el registro (sección 4) el commit que muestra
+1. **Versión:** el servidor tiene la última versión desplegada. Anota en el registro (sección 5) el commit que muestra
    `cat /opt/machobol/actual/VERSION` en el servidor.
 2. **Base de datos al día:** migraciones y datos base aplicados en Supabase (`npm run db:migrate` y `npm run db:seed` en
    `backend`, una vez por versión que traiga cambios de base).

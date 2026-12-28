@@ -409,13 +409,19 @@ El WhatsApp del encargado se configura en el panel. Un mismo aviso no se repite 
   Si Meta reenvía un mensaje, se detecta y no se procesa dos veces.
 - **Token de acceso:** permanente, de un «usuario del sistema» de Meta, con permisos solo de WhatsApp.
 - **Ventana de 24 horas:** el texto libre solo se permite en las 24 h siguientes al último mensaje del cliente.
-  Fuera de ella, el sistema usa **plantillas aprobadas por Meta**:
+  Fuera de ella, el sistema usa **plantillas aprobadas por Meta** (las 3 están aprobadas, verificado el 27 de
+  diciembre):
 
-| Plantilla | Uso |
-|---|---|
-| `machobol_novedad_pedido` | Avisos al cliente: reunión agendada, producción iniciada, en ruta, instalado |
-| `machobol_aviso_encargado` | Avisos al encargado |
-| `machobol_cotizacion_lista` | La propuesta de Ventas está lista. Tiene el botón «Ver proforma», que envía la proforma |
+| Plantilla | Categoría | Uso |
+|---|---|---|
+| `machobol_novedad_pedido` | Utilidad | Avisos al cliente: reunión agendada, producción iniciada, en ruta, instalado |
+| `machobol_aviso_encargado` | Marketing (*) | Avisos al encargado |
+| `machobol_cotizacion_lista` | Utilidad | La propuesta de Ventas está lista. Tiene el botón «Ver proforma», que envía la proforma |
+
+(*) Se creó como utilidad y Meta la reclasificó como marketing, porque su texto es genérico y no menciona un pedido
+concreto. Sigue aprobada y funciona igual. Con el número de prueba no cuesta nada; con un número real, cada mensaje de
+marketing cuesta más que uno de utilidad, y Meta puede limitar cuántos recibe una persona. Si un aviso no llega, la
+alerta igual aparece en el Dashboard del panel.
 
 - **Límites de WhatsApp que el diseño respeta:** mensajes con botones de hasta 1.024 caracteres (si el detalle de la
   propuesta no entra, el mensaje dice «El detalle de la propuesta está en la proforma.»), listas de hasta 10 opciones y
@@ -604,6 +610,15 @@ https://machobol.duckdns.org y el asistente en WhatsApp.
 | Asistente y Ventas | 1 |
 | **Total** | **45** |
 
+**Jornada de pruebas** ([docs/JORNADA_DE_PRUEBAS.md](JORNADA_DE_PRUEBAS.md)):
+- Todos los pedidos son simulados.
+- Varias personas hacen de clientes con un mismo celular. Cada una sigue uno de **6 guiones**: parque, portón
+  corredizo, batiente, elevadizo, consultas y estado del pedido con asesor. Al terminar llena un **formulario de 7
+  preguntas**, cinco de ellas con escala de 1 a 5.
+- El personal atiende esos pedidos en el panel hasta «Entregado».
+- **Resultados para la tesis:** los casos UAT cumplidos, el promedio de cada pregunta del formulario y los
+  indicadores de esos días (sección 14).
+
 ---
 
 ## 14. Indicadores de la tesis
@@ -617,7 +632,7 @@ toma días completos en hora de Bolivia.
 | Indicador | Definición | Cálculo |
 |---|---|---|
 | **I2, Tabla 3:** tiempo de respuesta del agente | Segundos desde que llega un mensaje de un cliente hasta la siguiente respuesta al mismo cliente | Sin las plantillas, que inicia el sistema. Sin respuesta en 10 minutos, se informa aparte. Promedio, mediana, percentil 95 y n |
-| **I1, Tabla 4:** tiempo de generación de una cotización | Desde el inicio de la conversación hasta que el cliente tiene su cotización | Inicio: el primer mensaje del cliente, o el primero tras 2 horas sin escribir. Fin: en un parque, el envío de la proforma; en un portón, cuando Ventas envía la propuesta |
+| **I1, Tabla 4:** tiempo de generación de una cotización | Desde el inicio de la conversación hasta que el cliente tiene su cotización | Inicio: el primer mensaje del cliente, o el primero tras 15 minutos sin escribir. Fin: en un parque, el envío de la proforma; en un portón, cuando Ventas envía la propuesta |
 | **I2, Tabla 4:** índice de quiebres de stock | Porcentaje de los pedidos que intentaron iniciar la producción y quedaron en «Revisión de stock» | Cada pedido cuenta una vez, en el período de su primer intento |
 | **I3, Tabla 4:** pedidos con trazabilidad completa | Porcentaje de los pedidos del período cuyo historial registra cada cambio de estado y de fase, sin saltos | El historial tiene el alta; cada registro parte de donde terminó el anterior; las fases cambian de a una; el último coincide con el estado actual |
 
@@ -626,6 +641,10 @@ contexto: conversaciones, clientes, mensajes y pedidos por producto, por canal y
 los mensajes no entendidos, que es la entrada del reentrenamiento.
 
 **Notas para la metodología:**
+- **Prueba piloto con pedidos simulados:** los valores «después» salen de una jornada de pruebas con pedidos de
+  fantasía, acordada con el dueño (sección 13.4). Varias personas usan el mismo número, una tras otra, por eso una
+  pausa de **15 minutos** marca una conversación nueva. Con las 2 horas de la sesión del asistente, el tiempo de cada
+  persona se sumaría al de la anterior.
 - **I1 en portones:** el tiempo incluye la revisión humana de la encargada de ventas, que es parte del proceso del
   negocio. El informe cuenta cuántos pedidos cotizó Ventas.
 - **I2 «antes»:** el negocio no tiene registros de inventario, así que el valor anterior no puede salir de datos
@@ -693,7 +712,6 @@ los mensajes no entendidos, que es la entrada del reentrenamiento.
 - Probar el flujo con la encargada de ventas.
 
 **Del proyecto:**
-- Confirmar que Meta aprobó la plantilla `machobol_cotizacion_lista`.
 - Validación UAT con el personal y con clientes, indicadores reales y reentrenamiento.
 - Medición de rendimiento en el servidor desplegado.
 - Regenerar el diccionario de datos.

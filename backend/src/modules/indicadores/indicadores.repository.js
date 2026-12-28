@@ -2,9 +2,9 @@
 // READ ONLY, así ninguna puede escribir aunque se ejecute contra la base de producción. $1 y $2: fechas AAAA-MM-DD.
 const { enRango } = require('../../utils/rangoBolivia');
 
-// Una conversación termina tras 2 horas sin mensajes del cliente: la misma regla que Rasa
-// (session_expiration_time: 120 en rasa_bot/domain.yml).
-const PAUSA_NUEVA_CONVERSACION = "interval '2 hours'";
+// Una conversación termina tras 15 minutos sin mensajes del cliente. En la prueba piloto varias personas usan el mismo
+// número, una tras otra; con las 2 h de la sesión de Rasa, el tiempo de cada una se sumaría al de la anterior.
+const PAUSA_NUEVA_CONVERSACION = "interval '15 minutes'";
 // Una salida cuenta como respuesta a un mensaje si llega dentro de este plazo; si no, el mensaje quedó sin respuesta.
 const PLAZO_RESPUESTA = "interval '10 minutes'";
 
@@ -14,7 +14,7 @@ const ES_RESPUESTA = "o.direccion = 'OUT' AND COALESCE(o.contenido->>'type', '')
 // Texto de un mensaje de texto o del cuerpo de uno interactivo (botones o lista).
 const TEXTO = (alias) => `COALESCE(${alias}.contenido->'text'->>'body', ${alias}.contenido->'interactive'->'body'->>'text')`;
 
-/** Inicios de conversación: primer mensaje del cliente, o el primero tras 2 h sin escribir. */
+/** Inicios de conversación: primer mensaje del cliente, o el primero tras 15 minutos sin escribir. */
 const INICIOS = `
   inicios AS (
     SELECT cliente_id, creado_en AS inicio
