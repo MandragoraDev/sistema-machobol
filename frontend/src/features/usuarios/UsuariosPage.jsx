@@ -13,7 +13,7 @@ const PERMISOS = [
   },
   {
     rol: 'VENTAS',
-    puede: 'Ve las cotizaciones y agenda las reuniones con los clientes. Consulta la logística y el stock de madera, sin modificarlos.',
+    puede: 'Arma y envía la propuesta de cada portón pedido por WhatsApp y agenda las reuniones con los clientes. Consulta los pagos, la logística y el stock, sin modificarlos.',
   },
   {
     rol: 'TALLER',

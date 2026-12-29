@@ -17,9 +17,13 @@ export default function LogisticaPage() {
   const [seleccionado, setSeleccionado] = useState(null);
   const { usuario } = useAuth();
   const tablero = useApi('/logistica/tablero');
-  // Las reuniones con clientes las ven quienes venden (el Taller no tiene acceso a Ventas).
-  const reuniones = useApi(usuario.rol === 'TALLER' ? null : '/ventas/pedidos', { estado: 'REUNION_AGENDADA' });
+  // Las reuniones con clientes (próximas y pasadas) las ven quienes venden: el Taller no tiene acceso a Ventas.
+  const reuniones = useApi(usuario.rol === 'TALLER' ? null : '/ventas/reuniones');
   const pedidos = tablero.datos?.pedidos;
+  const alCambiar = () => {
+    tablero.recargar();
+    reuniones.recargar();
+  };
 
   return (
     <div className="space-y-6">
@@ -45,24 +49,26 @@ export default function LogisticaPage() {
       />
 
       <ErrorApi error={tablero.error} />
+      {vista === 'calendario' && <ErrorApi error={reuniones.error} />}
 
       <div className={`grid grid-cols-1 items-start gap-6 ${seleccionado ? 'xl:grid-cols-[minmax(0,1fr)_24rem]' : ''}`}>
         <div className="min-w-0">
           {!pedidos ? (
             !tablero.error && <p className="text-sm text-stone-500">Cargando…</p>
+          ) : vista === 'calendario' ? (
+            // Con las reuniones, aunque todavía no haya pedidos en producción.
+            <CalendarioLogistico pedidos={pedidos} reuniones={reuniones.datos} seleccionado={seleccionado} onSeleccionar={setSeleccionado} />
           ) : pedidos.length === 0 ? (
             <p className="rounded-lg border border-dashed border-stone-300 bg-white p-6 text-center text-sm text-stone-600">
               Todavía no hay pedidos en producción. Aparecen aquí cuando el Admin inicia la producción desde Ventas.
             </p>
-          ) : vista === 'tablero' ? (
-            <TableroLogistico pedidos={pedidos} seleccionado={seleccionado} onSeleccionar={setSeleccionado} />
           ) : (
-            <CalendarioLogistico pedidos={pedidos} reuniones={reuniones.datos ?? []} seleccionado={seleccionado} onSeleccionar={setSeleccionado} />
+            <TableroLogistico pedidos={pedidos} seleccionado={seleccionado} onSeleccionar={setSeleccionado} />
           )}
         </div>
 
         {seleccionado && (
-          <DetallePedido key={seleccionado} codigo={seleccionado} onCambio={tablero.recargar} onCerrar={() => setSeleccionado(null)} />
+          <DetallePedido key={seleccionado} codigo={seleccionado} onCambio={alCambiar} onCerrar={() => setSeleccionado(null)} />
         )}
       </div>
     </div>

@@ -1,15 +1,17 @@
 import { Link } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
-import { Indicador, Tarjeta, claseEnlace } from '../../components/ui.jsx';
+import { ErrorApi, Indicador, Tarjeta, claseEnlace } from '../../components/ui.jsx';
 import { formatearBs } from '../../utils/formato.js';
 
 /** Ventas para Admin y Ventas: portones por cotizar, reuniones por agendar y próximas, y lo cobrado en el mes. */
 export default function ResumenVentas({ className = '' }) {
-  const { datos } = useApi('/ventas/resumen');
+  const { datos, error } = useApi('/ventas/resumen');
 
   return (
     <Tarjeta titulo="Ventas" acciones={<Link to="/ventas" className={claseEnlace}>Ver ventas</Link>} className={className}>
-      {!datos ? (
+      {error ? (
+        <ErrorApi error={error} />
+      ) : !datos ? (
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : (
         <div className="@container">

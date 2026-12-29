@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
-import { Tarjeta, claseEnlace } from '../../components/ui.jsx';
+import { ErrorApi, Tarjeta, claseEnlace } from '../../components/ui.jsx';
 import { describirProducto } from '../logistica/producto.js';
 
 const DIA_SEMANA = new Intl.DateTimeFormat('es-BO', { weekday: 'short' });
@@ -40,7 +40,7 @@ function Lista({ titulo, vacio, cantidad, children }) {
  * WhatsApp y todavía no tienen fecha. Cada una abre la ficha del pedido en Ventas.
  */
 export default function AgendaReuniones({ className = '' }) {
-  const { datos } = useApi('/ventas/pedidos');
+  const { datos, error } = useApi('/ventas/pedidos');
   const hoy = inicioDelDia(new Date());
   const pedidos = datos ?? [];
   const proximas = pedidos
@@ -54,7 +54,9 @@ export default function AgendaReuniones({ className = '' }) {
       acciones={<Link to="/ventas" className={claseEnlace}>Ir a Ventas</Link>}
       className={className}
     >
-      {!datos ? (
+      {error ? (
+        <ErrorApi error={error} />
+      ) : !datos ? (
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : (
         <div className="@container">

@@ -69,7 +69,7 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
             <input type="text" required minLength={2} maxLength={80}
               value={form.especie} onChange={cambiar('especie')} className={claseInput} />
           </Campo>
-          <Campo etiqueta="Espesor (pulg)" ayuda="Solo clasifica la madera; no entra en el cálculo de m². En aluminio no se muestra.">
+          <Campo etiqueta="Espesor (pulg)" ayuda={form.material === 'ALUMINIO' ? 'En el aluminio no se usa: deja 1.' : 'Solo clasifica la madera; no entra en el cálculo de m².'}>
             <input type="number" inputMode="decimal" required min="0.01" max="999.99" step="0.01"
               value={form.espesor_pulg} onChange={cambiar('espesor_pulg')} className={claseInput} />
           </Campo>

@@ -341,9 +341,9 @@ Procedimiento en [docs/REENTRENAMIENTO_NLU.md](REENTRENAMIENTO_NLU.md):
 
 | Pantalla | Rol | Qué hace |
 |---|---|---|
-| Dashboard | Todos (distinto por rol) | Reuniones por agendar y próximas, cobrado en el mes, pedidos en curso, madera bajo el mínimo y últimos movimientos |
-| Ventas | Admin, Ventas | Bandeja con el filtro «Por cotizar» y el tiempo de espera de cada solicitud; propuesta de un portón; agendar reunión; precio acordado; pagos; iniciar producción (con motivo si falta el anticipo); anular (solo Admin) y filtro de anulados |
-| Logística | Todos | Calendario de reuniones e instalaciones, tablero por fases y ficha del pedido (venta, pagos, fase, historial) |
+| Dashboard | Todos (distinto por rol) | Reuniones por agendar y próximas, cobrado en el mes, pedidos en curso, los materiales bajo el mínimo y los últimos movimientos |
+| Ventas | Admin, Ventas | Bandeja con el filtro «Por cotizar» y el tiempo de espera de cada solicitud; propuesta de un portón; descargar la proforma; agendar reunión; precio acordado; pagos; iniciar producción (con motivo si falta el anticipo); anular (solo Admin) y filtro de anulados |
+| Logística | Todos | Calendario de reuniones (las próximas y, plegadas, las pasadas) e instalaciones, tablero por fases y ficha del pedido (venta, pagos, fase, historial) |
 | Parques infantiles | Todos (solo el Admin edita) | Catálogo con fotos, gama y precio; el Admin cambia precios y descripciones y decide qué modelos ofrece el asistente |
 | Inventario | Todos (cada rol edita lo suyo) | Materiales con su stock, mínimo y 3 precios por m²; ingresos de troca, ajustes y kardex |
 | Reportes | Admin | Cobros, pedidos y consumo de madera en un rango de fechas, con totales; exporta a Excel (CSV) y PDF |
@@ -480,6 +480,7 @@ con las migraciones 10 a 16 y con las cifras del NLU de la sección 5.4.
 |---|---|---|
 | `POST /api/ventas/pedidos/:codigo/cotizar` | Admin, Ventas | Envía la propuesta: material, medidas, accesorios, precio y detalle |
 | `POST /api/ventas/pedidos/:codigo/anular` | Admin | Anula un pedido con motivo. `GET /api/ventas/pedidos` acepta `?estado=CANCELADO` |
+| `GET /api/ventas/reuniones` | Admin, Ventas | Todas las reuniones con clientes, también las pasadas y las de pedidos ya en producción o entregados |
 | `GET /api/cotizaciones/accesorios?tipo_porton=…` | Panel | Accesorios compatibles con ese tipo de portón |
 | `GET /api/reportes/:tipo`, `/csv` y `/pdf` | Admin | Reportes de cobros, pedidos y consumo de madera |
 | `POST /api/internal/solicitudes-porton` | Asistente | Registra la solicitud de un portón: tipo, medidas, diseño, ubicación y lo que mencionó el cliente |

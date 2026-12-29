@@ -1,18 +1,20 @@
 import { Link } from 'react-router';
-import { Tarjeta, claseEnlace } from '../../components/ui.jsx';
+import { ErrorApi, Tarjeta, claseEnlace } from '../../components/ui.jsx';
 import { formatearDeltaM2, formatearFechaHora, formatearM2, nombreMadera } from '../../utils/formato.js';
 import InsigniaMovimiento from '../inventario/InsigniaMovimiento.jsx';
 import { detalleMovimiento } from '../inventario/movimientos.js';
 
 /** Los últimos movimientos del kardex, en una tabla compacta (el kardex completo está en Inventario). */
-export default function UltimosMovimientos({ movimientos, className = '' }) {
+export default function UltimosMovimientos({ movimientos, error, className = '' }) {
   return (
     <Tarjeta
       titulo="Últimos movimientos de madera"
       acciones={<Link to="/inventario" className={claseEnlace}>Ver todos</Link>}
       className={className}
     >
-      {!movimientos ? (
+      {error ? (
+        <ErrorApi error={error} />
+      ) : !movimientos ? (
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : movimientos.length === 0 ? (
         <p className="text-sm text-stone-600">Aún no hay movimientos de inventario.</p>

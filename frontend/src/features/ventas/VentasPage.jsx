@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
 import { EncabezadoPagina, ErrorApi, claseControl } from '../../components/ui.jsx';
-import { formatearBs, formatearFechaHora } from '../../utils/formato.js';
+import { formatearBs, formatearFechaHora, formatearTelefono } from '../../utils/formato.js';
 import DetallePedido from '../logistica/DetallePedido.jsx';
 import EstadoPedido from '../logistica/EstadoPedido.jsx';
 import { describirProducto } from '../logistica/producto.js';
@@ -45,7 +45,7 @@ function TarjetaPedido({ pedido, activo, onElegir }) {
           <EstadoPedido estado={pedido.estado} nombre={pedido.estado_nombre} />
         </div>
         <p className="mt-1 truncate text-sm text-stone-800">
-          {pedido.cliente.nombre || 'Sin nombre'} <span className="text-stone-500">· +{pedido.cliente.wa_id}</span>
+          {pedido.cliente.nombre || 'Sin nombre'} <span className="text-stone-500">· {formatearTelefono(pedido.cliente.wa_id)}</span>
         </p>
         <p className="text-sm text-stone-600">
           {describirProducto(pedido.porton)}
@@ -106,7 +106,7 @@ export default function VentasPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Ventas"
-        descripcion="Cotizaciones y reuniones con los clientes. Los portones pedidos por WhatsApp llegan aquí para que armes la propuesta (material, accesorios y precio); el bot nunca cobra: el anticipo y los pagos se acuerdan en la reunión."
+        descripcion="Cotizaciones y reuniones con los clientes."
         acciones={
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className={claseControl} aria-label="Filtrar por etapa">
             {FILTROS.map((f) => <option key={f.valor} value={f.valor}>{f.texto}</option>)}

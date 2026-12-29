@@ -2,13 +2,13 @@ import { NavLink, Outlet } from 'react-router';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 import { ETIQUETA_ROL } from '../utils/formato.js';
 
-// Sin `roles`, el enlace es visible para todos los usuarios con sesión.
+// Sin `roles`, el enlace es visible para todos los usuarios con sesión. `corto`: el nombre en el menú del celular.
 const NAVEGACION = [
   { ruta: '/dashboard', nombre: 'Dashboard' },
   { ruta: '/ventas', nombre: 'Ventas', roles: ['ADMIN', 'VENTAS'] },
-  { ruta: '/parques', nombre: 'Parques infantiles' },
-  { ruta: '/logistica', nombre: 'Logística y trazabilidad' },
-  { ruta: '/inventario', nombre: 'Inventario de madera' },
+  { ruta: '/parques', nombre: 'Parques infantiles', corto: 'Parques' },
+  { ruta: '/logistica', nombre: 'Logística y trazabilidad', corto: 'Logística' },
+  { ruta: '/inventario', nombre: 'Inventario de madera', corto: 'Inventario' },
   { ruta: '/reportes', nombre: 'Reportes', roles: ['ADMIN'] },
   { ruta: '/usuarios', nombre: 'Usuarios', roles: ['ADMIN'] },
   { ruta: '/configuracion', nombre: 'Configuración', roles: ['ADMIN'] },
@@ -60,16 +60,17 @@ export default function AppLayout() {
             Salir
           </button>
         </div>
-        <nav className="mt-3 flex gap-1 overflow-x-auto">
+        {/* En varias líneas, para que se vean todas las pestañas sin deslizar. */}
+        <nav className="mt-3 flex flex-wrap gap-1">
           {enlaces.map((item) => (
             <NavLink
               key={item.ruta}
               to={item.ruta}
               className={({ isActive }) =>
-                `whitespace-nowrap rounded-md px-3 py-1.5 text-sm ${isActive ? 'bg-surface/15 font-medium' : 'text-surface/80'}`
+                `whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm ${isActive ? 'bg-surface/15 font-medium' : 'text-surface/80'}`
               }
             >
-              {item.nombre}
+              {item.corto ?? item.nombre}
             </NavLink>
           ))}
         </nav>

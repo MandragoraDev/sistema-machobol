@@ -30,9 +30,9 @@ const CERRADOS = ['CANCELADO', 'ENTREGADO'];
 // propuesta no cabe, va solo en la proforma, para no cortar la pregunta de la reunión.
 const MAX_MENSAJE_COTIZACION = 1024;
 
-async function listar({ estado } = {}) {
-  const filas = await ventasRepository.listar(estado ? { estados: [estado] } : {});
-  return filas.map((p) => ({
+/** Un pedido para la lista de Ventas o la de reuniones. */
+function pedidoDeVenta(p) {
+  return {
     codigo: p.codigo,
     estado: p.estado,
     estado_nombre: p.estado_nombre,
@@ -46,7 +46,17 @@ async function listar({ estado } = {}) {
     fuera_ciudad: p.fuera_ciudad,
     reunion: { preferencia: p.preferencia_reunion, fecha: p.fecha_reunion },
     creado_en: p.creado_en,
-  }));
+  };
+}
+
+async function listar({ estado } = {}) {
+  const filas = await ventasRepository.listar(estado ? { estados: [estado] } : {});
+  return filas.map(pedidoDeVenta);
+}
+
+/** Todas las reuniones agendadas, también las pasadas y las de pedidos que ya siguieron de etapa. */
+async function reuniones() {
+  return (await ventasRepository.reuniones()).map(pedidoDeVenta);
 }
 
 /** Datos para el Dashboard: cotizaciones por enviar, reuniones, pedidos sin madera y ventas del mes (pagos vigentes). */
@@ -371,6 +381,7 @@ async function anular(codigo, { motivo, desde }, usuario) {
 
 module.exports = {
   listar,
+  reuniones,
   resumen,
   avisarSolicitudCotizacion,
   enviarCotizacion,

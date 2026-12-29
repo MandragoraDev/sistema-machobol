@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
-import { EncabezadoPagina, ErrorApi } from '../../components/ui.jsx';
+import { EncabezadoPagina } from '../../components/ui.jsx';
 import AgendaReuniones from './AgendaReuniones.jsx';
 import PedidosEnCurso from './PedidosEnCurso.jsx';
 import ResumenMadera from './ResumenMadera.jsx';
@@ -46,15 +46,13 @@ export default function DashboardPage() {
         }
       />
 
-      <ErrorApi error={inventario.error} />
-
       <div className="@container">
         <div className="grid grid-cols-1 gap-6 @6xl:grid-cols-12">
           {vende && <ResumenVentas className="@6xl:col-span-7" />}
           <PedidosEnCurso className={vende ? '@6xl:col-span-5' : '@6xl:col-span-7'} />
           {vende && <AgendaReuniones className="@6xl:col-span-7" />}
-          <ResumenMadera inventario={inventario.datos} className="@6xl:col-span-5" />
-          {rol !== 'VENTAS' && <UltimosMovimientos movimientos={movimientos.datos?.datos} className="@6xl:col-span-12" />}
+          <ResumenMadera inventario={inventario.datos} error={inventario.error} className="@6xl:col-span-5" />
+          {rol !== 'VENTAS' && <UltimosMovimientos movimientos={movimientos.datos?.datos} error={movimientos.error} className="@6xl:col-span-12" />}
         </div>
       </div>
     </div>

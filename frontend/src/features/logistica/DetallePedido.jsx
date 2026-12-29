@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { Alerta, ErrorApi } from '../../components/ui.jsx';
-import { formatearBs, formatearDia, formatearFechaHora } from '../../utils/formato.js';
+import { formatearBs, formatearDia, formatearFechaHora, formatearTelefono } from '../../utils/formato.js';
 import AccionesVenta from '../ventas/AccionesVenta.jsx';
 import AnularPedido, { ESTADOS_ANULABLES } from '../ventas/AnularPedido.jsx';
 import CuentaPedido from '../ventas/CuentaPedido.jsx';
+import DescargarProforma from '../ventas/DescargarProforma.jsx';
 import EnviarCotizacion from '../ventas/EnviarCotizacion.jsx';
 import AccionesPedido from './AccionesPedido.jsx';
 import EstadoPedido from './EstadoPedido.jsx';
@@ -102,6 +103,8 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
   const porCotizar = pedido?.estado === POR_COTIZAR;
   const vendeOAdministra = ['ADMIN', 'VENTAS'].includes(usuario.rol);
   const anulable = pedido && usuario.rol === 'ADMIN' && ESTADOS_ANULABLES.includes(pedido.estado);
+  // La proforma existe desde que hay cotización; la de un pedido anulado ya no sirve.
+  const conProforma = pedido && vendeOAdministra && !porCotizar && pedido.estado !== 'CANCELADO';
   // Quién anuló el pedido, cuándo y por qué (la última entrada del historial que lo dejó cancelado).
   const anulacion = pedido?.estado === 'CANCELADO' ? pedido.historial.findLast((h) => h.estado_nuevo === 'CANCELADO') : null;
 
@@ -112,7 +115,8 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
           <h2 className="text-lg font-semibold text-primary">Pedido {codigo}</h2>
           {pedido && <EstadoPedido estado={pedido.estado} nombre={pedido.estado_nombre} />}
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {conProforma && <DescargarProforma codigo={codigo} />}
           {anulable && <AnularPedido key={pedido.estado} pedido={pedido} onHecho={alTerminar} />}
           <button type="button" onClick={onCerrar} className="text-sm text-stone-500 hover:text-primary" aria-label="Cerrar la ficha del pedido">
             Cerrar ✕
@@ -137,7 +141,7 @@ export default function DetallePedido({ codigo, onCambio, onCerrar, id }) {
                 className="text-primary underline-offset-2 hover:underline"
                 title="Abrir el chat con el cliente en WhatsApp"
               >
-                +{pedido.cliente.wa_id}
+                {formatearTelefono(pedido.cliente.wa_id)}
               </a>
             </Dato>
             <Dato etiqueta={pedido.producto.tipo_porton ? 'Portón' : 'Parque'}>

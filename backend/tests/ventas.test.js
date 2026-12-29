@@ -133,6 +133,30 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     expect((await api(taller, 'patch', `/pedidos/${codigo}/reunion`).send({ fecha_reunion: fecha.toISOString() })).status).toBe(403);
   });
 
+  it('la lista de reuniones conserva las de pedidos que ya pasaron a producción, de la más reciente a la más antigua', async () => {
+    const enProduccion = await nuevoPedido();
+    const agendado = await nuevoPedido();
+    const pronto = new Date(Date.now() + 86_400_000);
+    const despues = new Date(Date.now() + 3 * 86_400_000);
+    pronto.setUTCSeconds(0, 0);
+    despues.setUTCSeconds(0, 0);
+    expect((await api(ventas, 'patch', `/pedidos/${enProduccion}/reunion`).send({ fecha_reunion: pronto.toISOString() })).status).toBe(200);
+    expect((await api(ventas, 'patch', `/pedidos/${agendado}/reunion`).send({ fecha_reunion: despues.toISOString() })).status).toBe(200);
+    await pagar(enProduccion, 10868);
+    await ventasService.iniciarProduccion(enProduccion, usuarioAdmin);
+
+    const res = await api(ventas, 'get', '/reuniones');
+    expect(res.status).toBe(200);
+    const codigos = res.body.map((r) => r.codigo);
+    expect(codigos.indexOf(agendado)).toBeLessThan(codigos.indexOf(enProduccion));
+    expect(res.body.find((r) => r.codigo === enProduccion)).toMatchObject({
+      estado: 'EN_PRODUCCION',
+      reunion: { fecha: pronto.toISOString() },
+    });
+    expect(res.body.every((r) => r.reunion.fecha)).toBe(true);
+    expect((await api(taller, 'get', '/reuniones')).status).toBe(403);
+  });
+
   it('si el cliente no escribió en las últimas 24 h, el aviso le llega en la plantilla aprobada', async () => {
     const otro = await crearCliente('59171234568', 'Ana Rojas');
     await mensajeDelCliente(otro.id, 25);
@@ -203,6 +227,10 @@ describeConBD('Venta con reunión y anticipo (Sprint 6)', () => {
     expect(rows).toEqual([{ tipo: 'SALIDA', cantidad_m2: '-9.6800' }]);
     const { rows: [madera] } = await db.query('SELECT stock_actual_m2 FROM inventario_madera WHERE id = $1', [cedro]);
     expect(madera.stock_actual_m2).toBe('90.3200');
+    // El kardex muestra el código del pedido, no su id interno.
+    const kardex = await request(app).get('/api/inventario/movimientos').query({ tipo: 'SALIDA' })
+      .set('Authorization', `Bearer ${admin}`);
+    expect(kardex.body.datos[0]).toMatchObject({ tipo: 'SALIDA', pedido_codigo: codigo });
   });
 
   it('sin el anticipo completo, el Admin inicia la producción igual si explica el motivo, y queda en el historial', async () => {

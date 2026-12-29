@@ -1,4 +1,4 @@
-import { formatearDia, haceDias } from '../../utils/formato.js';
+import { formatearDia, formatearTelefono, haceDias } from '../../utils/formato.js';
 import ProgresoFases from './ProgresoFases.jsx';
 import { describirProducto } from './producto.js';
 
@@ -26,7 +26,7 @@ function Tarjeta({ pedido, seleccionado, onSeleccionar }) {
           <span className="whitespace-nowrap text-xs font-medium text-accent">Instala {formatearDia(pedido.fecha_instalacion)}</span>
         )}
       </div>
-      <p className="mt-1 text-sm text-stone-800">{pedido.cliente.nombre || `+${pedido.cliente.wa_id}`}</p>
+      <p className="mt-1 text-sm text-stone-800">{pedido.cliente.nombre || formatearTelefono(pedido.cliente.wa_id)}</p>
       <p className="text-xs text-stone-600">{describirProducto(pedido.porton)}</p>
       <div className="mt-3">
         <ProgresoFases estado={pedido.estado} fase={pedido.fase} />

@@ -1,11 +1,11 @@
 import { Link } from 'react-router';
 import { useApi } from '../../hooks/useApi.js';
-import { Indicador, Tarjeta, claseEnlace } from '../../components/ui.jsx';
+import { ErrorApi, Indicador, Tarjeta, claseEnlace } from '../../components/ui.jsx';
 import { formatearDia, hoyIso } from '../../utils/formato.js';
 
 /** Resumen del tablero logístico para el Dashboard: cuántos pedidos hay en cada etapa y la próxima instalación. */
 export default function PedidosEnCurso({ className = '' }) {
-  const { datos } = useApi('/logistica/tablero');
+  const { datos, error } = useApi('/logistica/tablero');
   const pedidos = datos?.pedidos ?? [];
   const contar = (estado) => pedidos.filter((p) => p.estado === estado).length;
   const esperanMadera = contar('REVISION_STOCK');
@@ -17,7 +17,9 @@ export default function PedidosEnCurso({ className = '' }) {
       acciones={<Link to="/logistica" className={claseEnlace}>Ver logística</Link>}
       className={className}
     >
-      {!datos ? (
+      {error ? (
+        <ErrorApi error={error} />
+      ) : !datos ? (
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : (
         <>

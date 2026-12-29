@@ -6,6 +6,6 @@ export function detalleMovimiento(m) {
     const troca = `${m.piezas} × ${formatearNumero(m.ancho_pulg)}″ × ${formatearNumero(m.largo_pies)}′`;
     return m.motivo ? `${troca} · ${m.motivo}` : troca;
   }
-  if (m.tipo === 'SALIDA') return `Pedido #${m.pedido_id}`;
+  if (m.tipo === 'SALIDA') return `Pedido ${m.pedido_codigo ?? `#${m.pedido_id}`}`;
   return m.motivo;
 }

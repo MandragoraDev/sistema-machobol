@@ -195,6 +195,7 @@ y las reuniones por agendar. En la ficha del pedido:
 | `GET /api/pedidos/:codigo` · `/proforma` | Todos · Admin, Ventas | Detalle del pedido · proforma en PDF |
 | `GET /api/ventas/pedidos` · `/resumen` | Admin, Ventas | Pedidos en etapa de venta (`?estado=CANCELADO`: los anulados) · contadores del Dashboard |
 | `PATCH /api/ventas/pedidos/:codigo/reunion` | Admin, Ventas | Fecha y hora de la reunión |
+| `GET /api/ventas/reuniones` | Admin, Ventas | Todas las reuniones agendadas (próximas y pasadas, en cualquier etapa del pedido), para el calendario de Logística |
 | `PATCH /api/ventas/pedidos/:codigo/precio` | Admin | Precio final acordado, con motivo |
 | `POST /api/ventas/pedidos/:codigo/iniciar-produccion` | Admin | Descuenta la madera y pasa a la fase 1. Sin el anticipo cubierto exige `{ motivo }` |
 | `POST /api/ventas/pedidos/:codigo/anular` | Admin | Anula el pedido antes de la producción: `{ motivo, desde: { estado } }` (el estado que se veía en la ficha) |

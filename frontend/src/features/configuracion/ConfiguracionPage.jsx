@@ -93,7 +93,7 @@ export default function ConfiguracionPage() {
                 <Campo etiqueta="Anticipo para iniciar la producción (%)" ayuda="Porcentaje del precio acordado que se pide pagar. Con un motivo, el Admin puede iniciar con menos.">
                   <input type="number" required min="1" max="100" step="0.01" value={formulario.anticipo_pct} onChange={cambiar('anticipo_pct')} className={claseInput} />
                 </Campo>
-                <Campo etiqueta="WhatsApp del encargado" ayuda="Con código de país, p. ej. 59171234567. Recibe los avisos de madera insuficiente, stock bajo y reuniones.">
+                <Campo etiqueta="WhatsApp del encargado" ayuda="Con código de país, p. ej. 59171234567. Recibe los avisos: solicitudes de cotización, reuniones, clientes que piden un asesor, madera insuficiente y stock bajo. Con el número de prueba de Meta, tiene que estar en su lista de destinatarios.">
                   <input type="tel" value={formulario.whatsapp_avisos} onChange={cambiar('whatsapp_avisos')} className={claseInput} placeholder="591…" />
                 </Campo>
               </div>

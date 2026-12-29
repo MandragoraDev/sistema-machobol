@@ -3,7 +3,7 @@ import { api } from '../../api/client.js';
 import Dialogo from '../../components/Dialogo.jsx';
 import { Alerta, Boton, Campo, ErrorApi, claseEnlace, claseInput } from '../../components/ui.jsx';
 import { useApi } from '../../hooks/useApi.js';
-import { formatearBs, formatearFechaHora, formatearM2 } from '../../utils/formato.js';
+import { formatearBs, formatearFechaHora, formatearM2, formatearTelefono } from '../../utils/formato.js';
 
 const HORA_MS = 3_600_000;
 // El cliente espera la cotización en menos de 24 h; desde las 20 h se resalta la espera.
@@ -281,7 +281,7 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
 
       <Dialogo abierto={confirmando} titulo={`Enviar la cotización del pedido ${pedido.codigo}`} onCerrar={() => setConfirmando(false)}>
         <p className="text-sm text-stone-700">
-          {pedido.cliente.nombre || 'El cliente'} (+{pedido.cliente.wa_id}) recibe por WhatsApp la proforma con esta propuesta
+          {pedido.cliente.nombre || 'El cliente'} ({formatearTelefono(pedido.cliente.wa_id)}) recibe por WhatsApp la proforma con esta propuesta
           y la pregunta para agendar la reunión con un asesor:
         </p>
         <ul className="list-disc space-y-0.5 pl-5 text-sm text-stone-700">

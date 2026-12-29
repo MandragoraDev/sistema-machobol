@@ -56,7 +56,8 @@ export default function InventarioPage() {
 
       <ErrorApi error={inventario.error} />
 
-      <div className="grid items-start gap-6 xl:grid-cols-3">
+      {/* grid-cols-1 limita la columna al ancho de la pantalla: sin ella, en el celular la tabla ensanchaba la página. */}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
         <div className={puedeIngresar ? 'xl:col-span-2' : 'xl:col-span-3'}>
           <TablaMaderas
             maderas={maderas}

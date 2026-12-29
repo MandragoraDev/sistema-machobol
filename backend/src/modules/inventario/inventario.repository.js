@@ -99,9 +99,11 @@ async function listarMovimientos({ madera_id, tipo, pagina, limite }) {
   );
   const { rows } = await db.query(
     `SELECT m.id, m.tipo, m.cantidad_m2, m.stock_resultante_m2, m.piezas, m.ancho_pulg, m.largo_pies,
-            m.motivo, m.pedido_id, m.creado_en, m.madera_id, im.especie, im.espesor_pulg, im.material, u.nombre AS usuario
+            m.motivo, m.pedido_id, p.codigo AS pedido_codigo, m.creado_en, m.madera_id, im.especie, im.espesor_pulg,
+            im.material, u.nombre AS usuario
      FROM movimientos_inventario m
      JOIN inventario_madera im ON im.id = m.madera_id
+     LEFT JOIN pedidos p ON p.id = m.pedido_id
      LEFT JOIN usuarios u ON u.id = m.usuario_id
      ${where}
      ORDER BY m.creado_en DESC, m.id DESC

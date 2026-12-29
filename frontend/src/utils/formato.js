@@ -64,7 +64,11 @@ export function haceDias(fecha) {
   return dias === 1 ? 'hace 1 día' : `hace ${dias} días`;
 }
 
-/** "Cedro 1″", "Mara 1,5″". */
+/** Número de WhatsApp legible: "59179990008" → "+591 79990008" (los de otro país, solo con el +). */
+export function formatearTelefono(waId) {
+  return waId.startsWith('591') ? `+591 ${waId.slice(3)}` : `+${waId}`;
+}
+
 /** "Tajibo 1″"; el aluminio va sin espesor ("Aluminio"): el espesor solo clasifica las maderas. */
 export function nombreMadera(madera) {
   if (madera.material === 'ALUMINIO') return madera.especie;

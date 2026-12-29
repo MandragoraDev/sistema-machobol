@@ -19,6 +19,11 @@ router.get('/pedidos', async (req, res) => {
   res.json(await ventasService.listar(validar(esquemas.filtro, req.query)));
 });
 
+// Todas las reuniones con clientes (próximas y pasadas), para el calendario de Logística.
+router.get('/reuniones', async (req, res) => {
+  res.json(await ventasService.reuniones());
+});
+
 router.get('/resumen', async (req, res) => {
   res.json(await ventasService.resumen());
 });
