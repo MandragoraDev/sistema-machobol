@@ -887,6 +887,18 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
   - **Diseño «Horizontal de aluminio» retirado (2026-12-28, pedido del dueño):** su foto tenía el logo de AluMad.
     Migración 17 (`1793620816000_quitar-diseno-horizontal-de-aluminio`) lo borra y su foto sale del panel. Quedan 5
     diseños (2 corredizos, 2 batientes y 1 elevadizo), y el dueño ya no enviará más fotos: no hace falta tener 3 por tipo.
+  - **Inventario de parques (2026-12-28, pedido del dueño):** cuántos parques de cada modelo hay, solo interno (el
+    cliente no lo ve) y sin cambiar el pedido. Migración 18 (`1793620817000_inventario-de-parques`):
+    `productos.stock_unidades` y la tabla `movimientos_parque`. En la página Parques, el Admin y el Taller registran
+    llegadas y salidas (con motivo); la venta descuenta uno al iniciar la producción y, sin stock, no se bloquea (el
+    historial lo anota). La limpieza de datos de prueba vacía también el stock y los movimientos de parques.
+    Pruebas del backend: 249; guía UAT: 48 casos (UAT-47 y 48 nuevos).
+  - **El asistente vuelve a preguntar los accesorios (2026-12-28):** en las pruebas, el cliente pedía un portón y no
+    tenía cómo elegirlos. Después de confirmar las medidas pregunta motor, puerta de ingreso, los dos o ninguno, con
+    los del catálogo para ese tipo (el elevadizo, solo la puerta) y sin precios. La solicitud los guarda en el pedido,
+    sin precio (`POST /api/internal/solicitudes-porton` acepta `accesorios`, solo activos y compatibles), y en Ventas
+    la propuesta los trae marcados. La madera sigue sin preguntarse. Hay que reentrenar el modelo de Rasa (cambió el
+    dominio). Pruebas: backend 250 y asistente 111.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).
@@ -943,7 +955,7 @@ Todos los supuestos quedaron resueltos el 2026-11-02:
 | **Moneda** | Todo el sistema opera solo en bolivianos (Bs), sin tipo de cambio. | Todos los montos; `pagos_qr.monto` |
 | **Precios** | Cedro 1″: corredizo 2,470 Bs/m², batiente 2,500 Bs/m²; ~~motor corredizo 1,740; motor batiente 2,088; puerta de ingreso 696~~ (**desde el 2026-12-27 los accesorios no tienen precio fijo**: Ventas los incluye en su precio). Cada madera tiene su propio precio por m², que fija el Admin. | Seed de `precios_porton` y `accesorios`; panel de Inventario |
 | **Redondeo** | ~~Al múltiplo de 100 Bs~~. **Eliminado el 2026-11-06: se cobra el monto exacto**, con centavos. | Cotizador; migración `1793620805000` |
-| **Madera** | ~~El cliente elige la madera; el bot ofrece las que tienen precio para ese portón.~~ **Desde el 2026-12-23 (segunda reunión):** el bot no pregunta la madera ni los accesorios; Ventas los propone en la proforma, y el diseño define el material que puede proponer (uno de aluminio, solo aluminio; uno de madera, solo maderas). Maderas de portón del dueño: tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y roble, más el aluminio; de parque: cuchi, paquio, tarara, tajibo, curupau y cuta (sin precio de portón no se pueden proponer). | `precios_porton` + `GET /api/cotizaciones/maderas`; migraciones 14 y 15 |
+| **Madera** | ~~El cliente elige la madera; el bot ofrece las que tienen precio para ese portón.~~ **Desde el 2026-12-23 (segunda reunión):** el bot no pregunta la madera (los accesorios, sí, otra vez desde el 2026-12-28: uno, los dos o ninguno); Ventas propone el material en la proforma, y el diseño define el material que puede proponer (uno de aluminio, solo aluminio; uno de madera, solo maderas). Maderas de portón del dueño: tajibo, tarara colorada, tarara amarilla, curupau, paquio, sirari, verdolago, cuta, moradillo y roble, más el aluminio; de parque: cuchi, paquio, tarara, tajibo, curupau y cuta (sin precio de portón no se pueden proponer). | `precios_porton` + `GET /api/cotizaciones/maderas`; migraciones 14 y 15 |
 | **Fases** | Las 11 fases de §2.4 son definitivas. | Seed de `fases_produccion` |
 | **Consumo de madera** | 1 m² de portón consume 1 m² de madera, más un 10 % de merma. | `productos.factor_consumo = 1`, `merma_pct = 10` |
 | **Troca** | m² = ancho (pulg) × largo (pies); el espesor solo clasifica la madera. | Ingreso de inventario (Sprint 2) |

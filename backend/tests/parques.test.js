@@ -177,4 +177,77 @@ describeConBD('Catálogo de parques infantiles (Sprint 7)', () => {
       expect(tablero.body.pedidos.find((p) => p.codigo === codigo).porton).toMatchObject({ producto: 'Parque Kinder Especial', madera: null });
     });
   });
+
+  describe('Inventario de parques (interno)', () => {
+    const movimiento = (token, id, cuerpo) => conToken(token, 'post', `/api/catalogo/parques/${id}/movimientos`).send(cuerpo);
+    const stock = async (codigo) => (await db.query('SELECT stock_unidades FROM productos WHERE codigo = $1', [codigo])).rows[0].stock_unidades;
+
+    it('el Taller y el Admin registran los que llegan y los que salen (con motivo); todos ven los movimientos', async () => {
+      const id = await idParque('ESTANDAR_MEDIANO');
+      const llegada = await movimiento(taller, id, { tipo: 'INGRESO', cantidad: 3, motivo: 'Llegaron del taller' });
+      expect(llegada.status).toBe(201);
+      expect(llegada.body).toMatchObject({ stock_unidades: 3, movimiento: { tipo: 'INGRESO', cantidad: 3, stock_resultante: 3 } });
+
+      const salida = await movimiento(admin, id, { tipo: 'SALIDA', cantidad: 1, motivo: 'Vendido en la feria' });
+      expect(salida.body).toMatchObject({ stock_unidades: 2, movimiento: { tipo: 'SALIDA', cantidad: -1, stock_resultante: 2 } });
+
+      const lista = await conToken(ventas, 'get', '/api/catalogo/parques/movimientos');
+      expect(lista.status).toBe(200);
+      expect(lista.body.slice(0, 2)).toMatchObject([
+        { parque: 'Parque Estándar Mediano', tipo: 'SALIDA', cantidad: -1, stock_resultante: 2, motivo: 'Vendido en la feria', pedido_codigo: null },
+        { parque: 'Parque Estándar Mediano', tipo: 'INGRESO', cantidad: 3, motivo: 'Llegaron del taller', usuario: 'Usuario TALLER' },
+      ]);
+      const parques = await conToken(ventas, 'get', '/api/catalogo/parques');
+      expect(parques.body.find((p) => p.codigo === 'ESTANDAR_MEDIANO').stock_unidades).toBe(2);
+    });
+
+    it('rechaza sin cambiar nada: una salida mayor que el stock, sin motivo o de Ventas, cantidades inválidas y los portones', async () => {
+      const id = await idParque('ESTANDAR_GRANDE');
+      await movimiento(admin, id, { tipo: 'INGRESO', cantidad: 2 });
+      const demasiado = await movimiento(admin, id, { tipo: 'SALIDA', cantidad: 3, motivo: 'Entrega' });
+      expect(demasiado.status).toBe(409);
+      expect(demasiado.body.error).toMatch(/Solo hay 2 en stock de Parque Estándar Grande/);
+      expect((await movimiento(admin, id, { tipo: 'SALIDA', cantidad: 1 })).status).toBe(400);
+      expect((await movimiento(ventas, id, { tipo: 'INGRESO', cantidad: 1 })).status).toBe(403);
+      expect((await movimiento(admin, id, { tipo: 'INGRESO', cantidad: 0 })).status).toBe(400);
+      expect((await movimiento(admin, id, { tipo: 'INGRESO', cantidad: 1.5 })).status).toBe(400);
+      expect((await movimiento(admin, id, { tipo: 'AJUSTE', cantidad: 1 })).status).toBe(400);
+      const { rows: [porton] } = await db.query("SELECT id FROM productos WHERE modo_precio = 'POR_M2' LIMIT 1");
+      expect((await movimiento(admin, porton.id, { tipo: 'INGRESO', cantidad: 1 })).status).toBe(404);
+      expect(await stock('ESTANDAR_GRANDE')).toBe(2);
+    });
+
+    it('el cliente no ve el stock: el catálogo del asistente no lo incluye', async () => {
+      const res = await interna('get', '/catalogo');
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(res.body)).not.toMatch(/stock/);
+    });
+
+    it('la venta descuenta uno al iniciar la producción; sin stock, la producción empieza igual y queda anotado', async () => {
+      await movimiento(admin, await idParque('MINI_KINDER'), { tipo: 'INGRESO', cantidad: 1 });
+      const vender = async () => {
+        const { body: { codigo } } = await cotizar('MINI_KINDER');
+        const { rows: [{ total }] } = await db.query('SELECT total_final AS total FROM pedidos WHERE codigo = $1', [codigo]);
+        await pagosService.registrar({ pedido: codigo, monto: Number(total), metodo: 'EFECTIVO' }, usuarioAdmin);
+        const res = await conToken(admin, 'post', `/api/ventas/pedidos/${codigo}/iniciar-produccion`);
+        expect(res.body).toMatchObject({ resultado: 'EN_PRODUCCION', pedido: { estado: 'EN_PRODUCCION' } });
+        return res.body.pedido;
+      };
+
+      const primero = await vender();
+      expect(await stock('MINI_KINDER')).toBe(0);
+      expect(primero.historial.at(-1).motivo).toBe('Anticipo cubierto: producción iniciada. Se descontó 1 del inventario de parques (quedan 0)');
+      const [venta] = (await conToken(taller, 'get', '/api/catalogo/parques/movimientos')).body;
+      expect(venta).toMatchObject({
+        parque: 'Parque Mini Kinder', tipo: 'SALIDA', cantidad: -1, stock_resultante: 0,
+        pedido_codigo: primero.codigo, motivo: `Venta: pedido ${primero.codigo}`,
+      });
+
+      const segundo = await vender();
+      expect(await stock('MINI_KINDER')).toBe(0);
+      expect(segundo.historial.at(-1).motivo).toBe('Anticipo cubierto: producción iniciada. No había este parque en stock: no se descontó del inventario');
+      const { rows } = await db.query('SELECT 1 FROM movimientos_parque m JOIN pedidos p ON p.id = m.pedido_id WHERE p.codigo = $1', [segundo.codigo]);
+      expect(rows).toEqual([]);
+    });
+  });
 });

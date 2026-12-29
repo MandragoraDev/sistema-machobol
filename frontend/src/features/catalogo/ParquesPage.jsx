@@ -5,6 +5,7 @@ import { useApi } from '../../hooks/useApi.js';
 import { Boton, Campo, EncabezadoPagina, ErrorApi, Insignia, claseEnlace, claseInput } from '../../components/ui.jsx';
 import { formatearBs } from '../../utils/formato.js';
 import Fotos from './Fotos.jsx';
+import { FormMovimientoParque, MovimientosParques } from './InventarioParques.jsx';
 
 /** Agrupa los parques por línea (gama), en el orden de la lista de precios. */
 function porLinea(parques) {
@@ -78,8 +79,19 @@ function FormParque({ parque, onCancelar, onGuardado }) {
   );
 }
 
-function TarjetaParque({ parque, editable, onGuardado }) {
-  const [editando, setEditando] = useState(false);
+function Stock({ unidades }) {
+  return unidades > 0
+    ? <p className="text-sm text-stone-700">En stock: <span className="font-semibold tabular-nums">{unidades}</span></p>
+    : <p className="text-sm text-stone-500">Sin stock</p>;
+}
+
+/** `accion`: null, 'editar' (precio y descripción, Admin) o el tipo de movimiento que se registra (Admin y Taller). */
+function TarjetaParque({ parque, editable, registraStock, onGuardado }) {
+  const [accion, setAccion] = useState(null);
+  const terminar = () => {
+    setAccion(null);
+    onGuardado();
+  };
   return (
     <li className={`flex flex-col overflow-hidden rounded-lg border border-primary/15 bg-white shadow-sm ${parque.activo ? '' : 'opacity-75'}`}>
       <Fotos fotos={parque.fotos} nombre={parque.nombre} vacio="Sin fotos todavía. El asistente lo ofrece solo con el precio." />
@@ -89,21 +101,20 @@ function TarjetaParque({ parque, editable, onGuardado }) {
           {!parque.activo && <Insignia>No se ofrece</Insignia>}
         </div>
         <p className="text-lg font-semibold tabular-nums text-stone-800">{formatearBs(parque.precio_fijo)} Bs</p>
+        <Stock unidades={parque.stock_unidades} />
         {parque.descripcion && <p className="text-sm text-stone-600">{parque.descripcion}</p>}
-        {editable && !editando && (
-          <div className="mt-auto pt-1">
-            <button type="button" onClick={() => setEditando(true)} className={claseEnlace}>Editar precio y descripción</button>
+        {!accion && (editable || registraStock) && (
+          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-1">
+            {registraStock && <button type="button" onClick={() => setAccion('INGRESO')} className={claseEnlace}>Registrar llegada</button>}
+            {registraStock && parque.stock_unidades > 0 && (
+              <button type="button" onClick={() => setAccion('SALIDA')} className={claseEnlace}>Registrar salida</button>
+            )}
+            {editable && <button type="button" onClick={() => setAccion('editar')} className={claseEnlace}>Editar precio y descripción</button>}
           </div>
         )}
-        {editando && (
-          <FormParque
-            parque={parque}
-            onCancelar={() => setEditando(false)}
-            onGuardado={() => {
-              setEditando(false);
-              onGuardado();
-            }}
-          />
+        {accion === 'editar' && <FormParque parque={parque} onCancelar={() => setAccion(null)} onGuardado={terminar} />}
+        {(accion === 'INGRESO' || accion === 'SALIDA') && (
+          <FormMovimientoParque parque={parque} tipo={accion} onCancelar={() => setAccion(null)} onGuardado={terminar} />
         )}
       </div>
     </li>
@@ -112,18 +123,34 @@ function TarjetaParque({ parque, editable, onGuardado }) {
 
 /**
  * Catálogo de parques infantiles: los modelos que el asistente ofrece por WhatsApp, con sus fotos y su precio
- * referencial. Todos los roles lo ven (Ventas lo muestra en las reuniones); solo el Admin cambia precios y descripciones.
+ * referencial, y su inventario (interno: el asistente no lo muestra). Todos los roles lo ven (Ventas lo muestra en las
+ * reuniones); solo el Admin cambia precios y descripciones, y el Admin y el Taller registran las llegadas y salidas.
  */
 export default function ParquesPage() {
   const { usuario } = useAuth();
   const parques = useApi('/catalogo/parques');
+  const movimientos = useApi('/catalogo/parques/movimientos');
   const editable = usuario.rol === 'ADMIN';
+  const registraStock = usuario.rol === 'ADMIN' || usuario.rol === 'TALLER';
+  const recargar = () => {
+    parques.recargar();
+    movimientos.recargar();
+  };
+  const enStock = parques.datos?.reduce((total, p) => total + p.stock_unidades, 0);
 
   return (
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Parques infantiles"
-        descripcion="Modelos que el asistente muestra por WhatsApp, con sus fotos y su precio referencial. Los parques con accesorios de fibra y los miradores los cotiza un asesor."
+        descripcion="Modelos que el asistente muestra por WhatsApp, con sus fotos, su precio referencial y cuántos hay en stock. El stock es interno: el cliente no lo ve, y cada venta descuenta uno al iniciar su producción."
+        acciones={
+          parques.datos && (
+            <p className="text-sm text-stone-700">
+              En stock: <span className="font-semibold tabular-nums">{enStock}</span> {enStock === 1 ? 'parque' : 'parques'}
+              {' · '}<a href="#movimientos-parques" className={claseEnlace}>Ver movimientos</a>
+            </p>
+          )
+        }
       />
       <ErrorApi error={parques.error} />
       {!parques.datos ? (
@@ -138,12 +165,15 @@ export default function ParquesPage() {
             <h2 id={`linea-${linea}`} className="text-sm font-semibold uppercase tracking-wide text-stone-500">{linea}</h2>
             <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {grupo.map((parque) => (
-                <TarjetaParque key={parque.id} parque={parque} editable={editable} onGuardado={parques.recargar} />
+                <TarjetaParque key={parque.id} parque={parque} editable={editable} registraStock={registraStock} onGuardado={recargar} />
               ))}
             </ul>
           </section>
         ))
       )}
+      <div id="movimientos-parques" className="scroll-mt-6">
+        <MovimientosParques resultado={movimientos} />
+      </div>
     </div>
   );
 }

@@ -1,13 +1,13 @@
 # MACHOBOL: estado final del sistema para actualizar el documento del proyecto de grado
 
-**Fecha de corte:** 27 de diciembre de 2026.
+**Fecha de corte:** 28 de diciembre de 2026.
 
 Este documento reúne **todos los cambios** hechos desde el diseño original del proyecto, ya consolidados: cada
 sección describe cómo funciona el sistema **hoy**, sin los pasos intermedios que después se reemplazaron. Las
 secciones están ordenadas por tema del documento, y cada una empieza con **«Qué reemplaza»**: lo que el documento
 dice hoy y deja de ser cierto.
 
-Todas las cifras están verificadas sobre el código, las pruebas y la base de producción el 27 de diciembre.
+Todas las cifras están verificadas sobre el código, las pruebas y la base de producción el 28 de diciembre.
 
 ---
 
@@ -15,8 +15,8 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 
 | Concepto | Cifra |
 |---|---|
-| Tablas del sistema | 18 (Supabase muestra 19, porque cuenta `pgmigrations`, la tabla de control de las migraciones) |
-| Migraciones versionadas | 17 |
+| Tablas del sistema | 19 (Supabase muestra 20, porque cuenta `pgmigrations`, la tabla de control de las migraciones) |
+| Migraciones versionadas | 18 |
 | Tipos enumerados | 9 |
 | Estados del pedido | 9 |
 | Fases de producción | 11 |
@@ -29,9 +29,9 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 | Pantallas del panel | 10 |
 | Intenciones del asistente (NLU) | 20, con 566 ejemplos de entrenamiento |
 | F1 ponderado (validación cruzada de 5 particiones) | intenciones 0,892 y entidades 0,901 (mínimo exigido: 0,85) |
-| Pruebas automatizadas del backend | 245 en 22 suites, todas aprobadas |
-| Pruebas automatizadas del asistente | 103, todas aprobadas |
-| Casos de prueba de aceptación (UAT) | 46 |
+| Pruebas automatizadas del backend | 250 en 22 suites, todas aprobadas |
+| Pruebas automatizadas del asistente | 111, todas aprobadas |
+| Casos de prueba de aceptación (UAT) | 48 |
 | Contenedores en producción | 5 |
 
 ---
@@ -43,7 +43,7 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 **Qué reemplaza:**
 - El asistente **ya no cobra**: no hay reserva ni pago por QR desde el chat.
 - El asistente **ya no pone precio a los portones**: lo propone la encargada de ventas.
-- El asistente **ya no pregunta la madera ni los accesorios** de un portón.
+- El asistente **ya no pregunta la madera** de un portón. Los accesorios sí: uno, los dos o ninguno, sin precio.
 - Se eliminó el **recargo fijo de 150 Bs** por instalación fuera de la ciudad.
 - Los accesorios **ya no tienen precio fijo**.
 
@@ -58,26 +58,34 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 1. **Tipo:** el cliente elige corredizo, batiente o **elevadizo de paneles**, con una línea que explica cada uno.
 2. **Diseño:** el asistente envía hasta 3 tarjetas con foto de los diseños de ese tipo, y la opción «Otro diseño».
 3. **Medidas referenciales:** ancho y alto, que el asistente confirma. Las finales se confirman con el asesor.
-4. **Ubicación:** el cliente comparte su ubicación desde WhatsApp (📎 → Ubicación) o escribe la dirección. Con ella, la
+4. **Accesorios:** el asistente pregunta si quiere motor, puerta de ingreso, los dos o ninguno, con botones y sin
+   precios. Solo ofrece los del catálogo para ese tipo de portón: el elevadizo, solo la puerta de ingreso.
+5. **Ubicación:** el cliente comparte su ubicación desde WhatsApp (📎 → Ubicación) o escribe la dirección. Con ella, la
    encargada incluye el traslado en el precio.
-5. **Solicitud:** el asistente resume lo pedido y avisa que la encargada de ventas le enviará la proforma con su
-   propuesta **en menos de 24 horas**. El pedido queda en **Cotización solicitada** y el encargado recibe un aviso.
-6. **Ventas arma la propuesta** en el panel:
+6. **Solicitud:** el asistente resume lo pedido y avisa que la encargada de ventas le enviará la proforma con su
+   propuesta **en menos de 24 horas**. El pedido queda en **Cotización solicitada**, con los accesorios elegidos, y el
+   encargado recibe un aviso.
+7. **Ventas arma la propuesta** en el panel:
    - ve la foto del diseño, las medidas, la ubicación con enlace a Google Maps y lo que mencionó el cliente;
    - elige el **material**: solo los que tienen precio por m² para ese tipo de portón, y solo los del material del
      diseño si el diseño lo fija (un diseño de aluminio, solo aluminio). Si el stock no alcanza, se le avisa;
    - corrige las medidas si ya las conversó con el cliente;
-   - marca los **accesorios** compatibles, que no tienen precio: su costo lo incluye en el precio que cotiza;
+   - ve marcados los **accesorios** que eligió el cliente y puede cambiarlos. No tienen precio: su costo lo incluye en
+     el precio que cotiza;
    - ve un **precio sugerido interno** (área × precio por m² del material) y puede usarlo;
    - escribe el **precio** y el **detalle de la propuesta** (hasta 1.000 caracteres: qué incluye, garantía,
      alternativas) y la envía.
-7. **El cliente recibe** el precio, el detalle y la proforma en PDF, con los botones «Sí, agendar», «Tengo dudas» y
+8. **El cliente recibe** el precio, el detalle y la proforma en PDF, con los botones «Sí, agendar», «Tengo dudas» y
    «Ahora no».
-8. Desde ahí sigue el flujo común (sección 2.3).
+9. Desde ahí sigue el flujo común (sección 2.3).
 
-**Si el cliente nombra una madera o un accesorio** («de tajibo», «con motor»), el asistente no lo pregunta ni lo
-valida. Lo anota para Ventas («Lo anoto para nuestra encargada de ventas…») y sigue con la solicitud. Lo anotado
-llega a la ficha del pedido como observación y en el aviso al encargado.
+**Si el cliente nombra una madera** («de tajibo»), el asistente no la pregunta ni la valida. La anota para Ventas («Lo
+anoto para nuestra encargada de ventas…») y sigue con la solicitud. Lo anotado llega a la ficha del pedido como
+observación y en el aviso al encargado. **Si nombra un accesorio antes de la pregunta** («con motor»), ya cuenta como
+respuesta: no se le vuelve a preguntar y el resumen lo muestra.
+
+**Los accesorios se preguntan otra vez desde el 28 de diciembre.** El 23 se había quitado la pregunta; en las pruebas
+del asistente se vio que el cliente no tenía cómo elegirlos.
 
 ### 2.2 Parques infantiles
 
@@ -197,6 +205,7 @@ Lista de precios de gerencia (2 de diciembre de 2026; precios referenciales):
   conservan su precio.
 - Un parque no descuenta madera solo al iniciar la producción, porque su consumo depende del modelo: la madera usada
   se registra con un ajuste de inventario.
+- Cada modelo lleva su **stock en unidades**, interno: el cliente no lo ve (sección 4.7).
 
 ---
 
@@ -258,13 +267,25 @@ Se cargó el 27 de diciembre con
 Si las compras no se registran, el sistema ve menos madera de la que hay, y los portones quedan en «Revisión de
 stock» hasta registrarlas. Es el control buscado, pero exige el hábito: va en el manual y en la capacitación.
 
+### 4.7 Inventario de parques
+
+Pedido del dueño (28 de diciembre): saber cuántos parques de cada modelo hay. Es **interno**: el asistente no lo
+muestra y el pedido sigue igual (reunión, anticipo, producción e instalación).
+- **Stock en unidades** por modelo, en la página Parques infantiles, con el total arriba.
+- **Llegada:** el Admin o el Taller registran cuántos llegaron de un modelo, con una nota opcional.
+- **Salida:** cuántos salen, con su motivo (por ejemplo, entregado o dañado). No puede dejar el stock en negativo.
+- **Venta:** al iniciar la producción de un pedido de parque se descuenta uno solo, en la misma transacción, y queda
+  el código del pedido. Si no hay stock, la venta no se bloquea (se fabrica o se encarga como siempre) y el historial
+  del pedido lo anota.
+- **Movimientos de parques:** fecha, modelo, llegada, venta o salida, cantidad, cuántos quedan, detalle y usuario.
+
 ---
 
 ## 5. Asistente virtual (Rasa)
 
 **Afecta a:** diseño del asistente, casos de uso y resultados del NLU.
 
-**Qué reemplaza:** el asistente ya no cotiza portones, no pregunta la madera ni los accesorios y no cobra.
+**Qué reemplaza:** el asistente ya no cotiza portones, no pregunta la madera y no cobra.
 
 ### 5.1 Qué hace
 
@@ -284,10 +305,10 @@ stock» hasta registrarlas. Es el control buscado, pero exige el hábito: va en 
 - El asistente no calcula precios ni accede a la base de datos. Todo lo pide a la API del backend por una ruta
   interna, autenticada con un token de servicio y bloqueada desde internet.
 - El servidor convierte la ubicación que envía WhatsApp en un mensaje con sus coordenadas para el asistente.
-- **Formularios:** la solicitud de portón pide tipo, diseño, ancho, alto, confirmación de medidas y ubicación. La
-  aceptación pide la confirmación y la preferencia de día y hora para la reunión.
+- **Formularios:** la solicitud de portón pide tipo, diseño, ancho, alto, confirmación de medidas, accesorios y
+  ubicación. La aceptación pide la confirmación y la preferencia de día y hora para la reunión.
 - **Preferencias:** la acción `action_anotar_preferencias` se ejecuta después de cada mensaje del cliente y anota la
-  madera o el accesorio que nombre, para Ventas.
+  madera que nombre, para Ventas.
 
 ### 5.3 Intenciones (20)
 
@@ -296,7 +317,8 @@ agregar_accesorio, confirmar, negar, consultar_estado_pedido, hablar_con_asesor,
 consultar_parques, elegir_parque, cotizar_parque, elegir_diseno, compartir_ubicacion, aceptar_cotizacion y
 ver_cotizacion.
 
-`elegir_madera` y `agregar_accesorio` se mantienen para reconocer lo que el cliente nombra y anotarlo.
+`elegir_madera` se mantiene para reconocer la madera que nombra el cliente y anotarla. `agregar_accesorio` responde la
+pregunta de los accesorios.
 
 **Entidades (12):** tipo_porton, tipo_madera, ancho, alto, accesorio, codigo_pedido, parque, gama, diseno, latitud,
 longitud y direccion.
@@ -344,7 +366,7 @@ Procedimiento en [docs/REENTRENAMIENTO_NLU.md](REENTRENAMIENTO_NLU.md):
 | Ventas | Admin, Ventas | Bandeja con el filtro «Por cotizar» y el tiempo de espera de cada solicitud; propuesta de un portón; descargar la proforma; agendar reunión; precio acordado; pagos; iniciar producción (con motivo si falta el anticipo); anular (solo Admin) y filtro de anulados |
 | Logística | Todos | Calendario de reuniones (las próximas y, plegadas, las pasadas) e instalaciones, tablero por fases y ficha del pedido (venta, pagos, fase, historial) |
 | Portones | Todos | Los diseños que el asistente muestra con foto, por tipo, y el precio por m² de cada material (se edita en Inventario) |
-| Parques infantiles | Todos (solo el Admin edita) | Catálogo con fotos, gama y precio; el Admin cambia precios y descripciones y decide qué modelos ofrece el asistente |
+| Parques infantiles | Todos (solo el Admin edita) | Catálogo con fotos, gama, precio y stock (interno); el Admin cambia precios y descripciones y decide qué modelos ofrece el asistente; el Admin y el Taller registran las llegadas y salidas de parques |
 | Inventario | Todos (cada rol edita lo suyo) | Materiales con su stock, mínimo y 3 precios por m²; ingresos de troca, ajustes y kardex |
 | Reportes | Admin | Cobros, pedidos y consumo de madera en un rango de fechas, con totales; exporta a Excel (CSV) y PDF |
 | Usuarios | Admin | Gestión de usuarios y resumen de qué puede hacer cada rol |
@@ -438,17 +460,17 @@ alerta igual aparece en el Dashboard del panel.
 **Afecta a:** diseño de la base de datos, modelo entidad-relación y diccionario de datos.
 
 - **Motor:** PostgreSQL 17 en **Supabase**, región Ohio (us-east-2), la misma del servidor, con 1 a 2 ms por consulta.
-- **18 tablas** del sistema: accesorios, categorias_producto, clientes, configuracion_negocio, disenos_porton,
+- **19 tablas** del sistema: accesorios, categorias_producto, clientes, configuracion_negocio, disenos_porton,
   estados_pedido, fases_produccion, historial_pedido, inventario_madera, mensajes_no_entendidos, mensajes_whatsapp,
-  movimientos_inventario, pagos, pedido_accesorios, pedidos, precios_porton, productos y usuarios. Supabase muestra
-  19, porque cuenta `pgmigrations`, que no es parte del modelo.
+  movimientos_inventario, movimientos_parque, pagos, pedido_accesorios, pedidos, precios_porton, productos y usuarios.
+  Supabase muestra 20, porque cuenta `pgmigrations`, que no es parte del modelo.
 - **9 tipos enumerados:** canal_pedido, direccion_mensaje, metodo_pago, modo_precio, rol_usuario, tipo_adicional,
   tipo_material, tipo_movimiento y tipo_porton.
 - **Seguridad:** RLS activada en todas las tablas, la API pública de Supabase sin permisos y conexión TLS con
   verificación del certificado. Solo el backend accede.
 - **Pruebas:** usan una base local separada, nunca la de producción.
 
-**Migraciones (17):**
+**Migraciones (18):**
 
 | # | Migración | Qué hace |
 |---|---|---|
@@ -469,9 +491,10 @@ alerta igual aparece en el Dashboard del panel.
 | 15 | porton-elevadizo-y-propuesta-de-ventas | Tipo elevadizo, su producto y diseño, y las restricciones de la propuesta |
 | 16 | accesorios-sin-precio-fijo | Los precios de los accesorios pasan a ser opcionales |
 | 17 | quitar-diseno-horizontal-de-aluminio | Retira el diseño corredizo «Horizontal de aluminio», a pedido del dueño |
+| 18 | inventario-de-parques | `stock_unidades` en `productos` y la tabla `movimientos_parque` |
 
 El diccionario de datos `docs/Diccionario_de_datos_y_validacion_NLU.docx` es del 25 de noviembre: hay que regenerarlo
-con las migraciones 10 a 17 y con las cifras del NLU de la sección 5.4.
+con las migraciones 10 a 18 y con las cifras del NLU de la sección 5.4.
 
 ---
 
@@ -482,6 +505,8 @@ con las migraciones 10 a 17 y con las cifras del NLU de la sección 5.4.
 | `POST /api/ventas/pedidos/:codigo/cotizar` | Admin, Ventas | Envía la propuesta: material, medidas, accesorios, precio y detalle |
 | `POST /api/ventas/pedidos/:codigo/anular` | Admin | Anula un pedido con motivo. `GET /api/ventas/pedidos` acepta `?estado=CANCELADO` |
 | `GET /api/catalogo/portones` | Todos | Diseños de portón con sus fotos, para la página Portones |
+| `POST /api/catalogo/parques/:id/movimientos` | Admin, Taller | Llegada o salida de parques de un modelo (la salida, con motivo) |
+| `GET /api/catalogo/parques/movimientos` | Todos | Últimos movimientos del inventario de parques |
 | `GET /api/ventas/reuniones` | Admin, Ventas | Todas las reuniones con clientes, también las pasadas y las de pedidos ya en producción o entregados |
 | `GET /api/cotizaciones/accesorios?tipo_porton=…` | Panel | Accesorios compatibles con ese tipo de portón |
 | `GET /api/reportes/:tipo`, `/csv` y `/pdf` | Admin | Reportes de cobros, pedidos y consumo de madera |
@@ -541,14 +566,14 @@ con las migraciones 10 a 17 y con las cifras del NLU de la sección 5.4.
 
 ### 13.1 Pruebas automatizadas
 
-- **Backend:** 243 pruebas en 22 suites (Jest y Supertest), todas aprobadas. Cubren, entre otras cosas:
+- **Backend:** 250 pruebas en 22 suites (Jest y Supertest), todas aprobadas. Cubren, entre otras cosas:
   - la concurrencia por la última madera y la inmutabilidad de pagos e historial;
   - la firma de los webhooks, la ventana de 24 h y las plantillas;
   - la solicitud de portón, la propuesta de Ventas y el descuento de la madera elegida;
-  - los accesorios sin precio;
-  - el catálogo de parques, la anulación, los reportes y los indicadores;
+  - los accesorios sin precio y los que elige el cliente en el asistente;
+  - el catálogo y el inventario de parques, la anulación, los reportes y los indicadores;
   - el registro de mensajes no entendidos.
-- **Asistente:** 103 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La
+- **Asistente:** 111 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La
   validación de los datos de Rasa no encontró conflictos entre historias.
 
 ### 13.2 Pruebas de estrés y de resistencia (objetivo específico 6, R-14)
@@ -665,7 +690,7 @@ los mensajes no entendidos, que es la entrada del reentrenamiento.
 | 6, parte A | 25/11/2026 | Venta con reunión, anticipo, pagos, configuración del negocio y avisos |
 | 6, parte B | 26/11 al 01/12/2026 | Despliegue en AWS, WhatsApp real, plantillas y política de privacidad |
 | 7, desarrollo | 02/12 al 13/12/2026 | Catálogo de parques por gama, anulación (R-22), reportes (R-16), registro de no entendidos, pruebas de estrés y resistencia, indicadores, procedimiento de reentrenamiento y guía UAT |
-| 7, ajustes del dueño | 22/12 al 27/12/2026 | Cotización de portones por Ventas, diseños y materiales, situación del inventario, elevadizo y propuesta de Ventas, accesorios sin precio fijo e inventario inicial |
+| 7, ajustes del dueño | 22/12 al 28/12/2026 | Cotización de portones por Ventas, diseños y materiales, situación del inventario, elevadizo y propuesta de Ventas, accesorios sin precio fijo, inventario inicial, inventario de parques y pregunta de accesorios en el asistente |
 | 7, validación | Pendiente, antes de la primera defensa | Casos UAT con el personal y con clientes, indicadores reales, reentrenamiento, medición de rendimiento en el servidor y limpieza de datos de prueba |
 
 ---
@@ -675,7 +700,8 @@ los mensajes no entendidos, que es la entrada del reentrenamiento.
 - **Diagrama de despliegue:** EC2 con los 5 contenedores, Supabase, Meta (WhatsApp) y el navegador (sección 11).
 - **Diagrama de estados del pedido:** los 9 estados, con «Cotización solicitada» al inicio y la transición a
   «Cancelado» (secciones 2.4 y 6.1).
-- **Diagrama de actividades de la cotización de un portón:** sin las preguntas de madera y accesorios, y con «armar la
+- **Diagrama de actividades de la cotización de un portón:** sin la pregunta de la madera, con la de accesorios (uno,
+  los dos o ninguno) y con «armar la
   propuesta» de Ventas (sección 2.1).
 - **Diagrama de secuencia de un mensaje de WhatsApp** (sección 11).
 - **Casos de uso:**

@@ -131,15 +131,35 @@ function pedidoDePorton(cliente, cotizacion, observaciones) {
  * el diseño, las medidas referenciales y el lugar de la instalación. Sin madera ni precio: la propuesta (material,
  * accesorios y precio) la arma Ventas, y recién ahí se fija la madera que se descontará al iniciar la producción.
  */
+/**
+ * Los accesorios que el cliente eligió en el asistente (el motor de su tipo de portón, la puerta de ingreso…), activos y
+ * compatibles. Van sin precio: Ventas los ve marcados en su propuesta y pone su costo en el precio que cotiza.
+ */
+async function accesoriosElegidos(codigos, tipoPorton) {
+  const unicos = [...new Set(codigos)];
+  if (unicos.length === 0) return [];
+  const filas = await cotizadorRepository.accesoriosActivosPorCodigo(unicos);
+  const compatibles = filas.filter((a) => a.tipo_adicional === 'ACCESORIO'
+    && (a.tipo_porton_compatible === null || a.tipo_porton_compatible === tipoPorton));
+  const faltan = unicos.filter((codigo) => !compatibles.some((a) => a.codigo === codigo));
+  if (faltan.length > 0) {
+    throw new AppError(400, `Accesorios no disponibles para un portón ${tipoPorton.toLowerCase()}: ${faltan.join(', ')}.`);
+  }
+  return compatibles.map((a) => ({ id: a.id, precio: null }));
+}
+
 async function crearSolicitudPorton(solicitud, { clienteId, canal }) {
   const cliente = await buscarCliente(clienteId);
-  const { tipo_porton, ancho_m, alto_m, diseno: codigoDiseno, direccion = null, ubicacion = null, observaciones = null } = solicitud;
+  const {
+    tipo_porton, ancho_m, alto_m, diseno: codigoDiseno, accesorios = [], direccion = null, ubicacion = null, observaciones = null,
+  } = solicitud;
   const diseno = codigoDiseno ? await catalogoRepository.disenoActivo(codigoDiseno, tipo_porton) : null;
   if (codigoDiseno && !diseno) {
     throw new AppError(400, `El diseño ${codigoDiseno} no está en el catálogo de portones ${tipo_porton.toLowerCase()}s.`);
   }
   validarMedida('ancho', aEntero(ancho_m, 2));
   validarMedida('alto', aEntero(alto_m, 2));
+  const adicionales = await accesoriosElegidos(accesorios, tipo_porton);
   const producto = await cotizadorService.productoActivo(tipo_porton);
   return guardarCotizacion(
     {
@@ -162,7 +182,7 @@ async function crearSolicitudPorton(solicitud, { clienteId, canal }) {
       ubicacion_lat: ubicacion?.lat ?? null,
       ubicacion_lng: ubicacion?.lng ?? null,
     },
-    [],
+    adicionales,
     { canal, usuarioId: null, motivo: 'Cotización de portón solicitada por WhatsApp: espera la propuesta de Ventas' },
   );
 }

@@ -20,4 +20,18 @@ const cambiosParque = z
   .partial()
   .refine((cambios) => Object.keys(cambios).length > 0, 'No hay cambios que guardar');
 
-module.exports = { id, preciosMadera, cambiosParque };
+// Llegaron o salieron parques de un modelo. La salida a mano explica por qué (la de una venta la registra el sistema).
+const movimientoParque = z
+  .object({
+    tipo: z.enum(['INGRESO', 'SALIDA'], { error: 'Elige si llegaron o salieron' }),
+    cantidad: z.coerce.number({ error: 'Ingresa cuántos parques' }).int('Ingresa un número entero de parques')
+      .min(1, 'Ingresa al menos 1 parque').max(999, 'Ingresa como máximo 999 parques'),
+    motivo: z.string().trim().max(300, 'El motivo admite hasta 300 caracteres').optional(),
+  })
+  .refine((m) => m.tipo === 'INGRESO' || m.motivo, { message: 'Explica por qué salen los parques', path: ['motivo'] });
+
+const filtroMovimientos = z.object({
+  limite: z.coerce.number().int().min(1).max(100).default(10),
+});
+
+module.exports = { id, preciosMadera, cambiosParque, movimientoParque, filtroMovimientos };

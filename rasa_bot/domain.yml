@@ -88,15 +88,26 @@ slots:
             requested_slot: medidas_confirmadas
       # "De acuerdo" leído como aceptar_cotizacion (ver extract_medidas_confirmadas).
       - type: custom
-  # Lo que el cliente mencionó por su cuenta sobre la madera o los accesorios ("tajibo", "motor"): el bot no los pregunta
-  # (2026-12-23), los anota para Ventas, que propone el material y los accesorios en la proforma. Lo completa
-  # action_anotar_preferencias, que Rasa corre después de cada mensaje del cliente.
+  # La madera que el cliente mencionó por su cuenta ("tajibo"): el bot no la pregunta (2026-12-23), la anota para Ventas,
+  # que propone el material en la proforma. Lo completa action_anotar_preferencias, que Rasa corre después de cada
+  # mensaje del cliente.
   preferencias:
     type: list
     influence_conversation: false
     mappings:
       - type: custom
         action: action_anotar_preferencias
+  # Accesorios elegidos (2026-12-28): ["motor"], ["puerta_ingreso"], los dos o [] (ninguno). Al enviar la solicitud se
+  # pasan a los códigos del catálogo compatibles con el tipo de portón; van sin precio, el costo lo pone Ventas.
+  accesorios:
+    type: list
+    influence_conversation: false
+    mappings:
+      - type: from_entity
+        entity: accesorio
+        not_intent: consultar_productos
+      # "Los dos", "ninguno" o el botón «Ninguno» (ver extract_accesorios).
+      - type: custom
   # Diseño elegido: su código del catálogo, u "OTRO". Solo se pregunta si hay diseños cargados para ese tipo de portón.
   diseno:
     type: text
@@ -169,6 +180,7 @@ forms:
       - ancho
       - alto
       - medidas_confirmadas
+      - accesorios
       - ubicacion
   # Tras la cotización de un parque, o cuando el cliente acepta la que le envió Ventas: "¿Agendamos una reunión con un
   # asesor?" y, si acepta, qué día y horario le conviene. Si no hay pedido, no pregunta nada. El bot nunca cobra.
@@ -182,6 +194,7 @@ actions:
   - validate_formulario_confirmar_pedido
   - action_ask_medidas_confirmadas
   - action_ask_diseno
+  - action_ask_accesorios
   - action_anotar_preferencias
   - action_ask_ubicacion
   - action_mostrar_catalogo
@@ -260,9 +273,12 @@ responses:
   utter_corregir_medidas:
     - text: "De acuerdo, corrijamos las medidas."
 
-  # El cliente nombra una madera o un accesorio: el bot lo anota (action_anotar_preferencias) y no lo pregunta.
+  utter_accesorio_desconocido:
+    - text: "Por ahora ofrecemos como accesorios el motor y la puerta de ingreso peatonal."
+
+  # El cliente nombra una madera: el bot la anota (action_anotar_preferencias) y no la pregunta.
   utter_propuesta_de_ventas:
-    - text: "Lo anoto para nuestra encargada de ventas: ella le propone la madera y los accesorios, como el motor o la puerta de ingreso, en la proforma con el precio."
+    - text: "Lo anoto para nuestra encargada de ventas: ella le propone la madera en la proforma con el precio."
 
   utter_ask_pedido_confirmado:
     - text: "¿Le parece bien la cotización? Si desea avanzar, agendamos una reunión con un asesor para acordar los detalles y la forma de pago. La reunión no tiene costo."

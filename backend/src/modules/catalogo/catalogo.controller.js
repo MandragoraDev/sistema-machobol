@@ -20,4 +20,20 @@ async function actualizarParque(req, res) {
   res.json(await catalogoService.actualizarParque(id, validar(esquemas.cambiosParque, req.body)));
 }
 
-module.exports = { fijarPreciosMadera, listarParques, listarDisenos, actualizarParque };
+async function registrarMovimientoParque(req, res) {
+  const id = validar(esquemas.id, req.params.id);
+  res.status(201).json(await catalogoService.registrarMovimientoParque(id, validar(esquemas.movimientoParque, req.body), req.usuario));
+}
+
+async function listarMovimientosParques(req, res) {
+  res.json(await catalogoService.listarMovimientosParques(validar(esquemas.filtroMovimientos, req.query)));
+}
+
+module.exports = {
+  fijarPreciosMadera,
+  listarParques,
+  listarDisenos,
+  actualizarParque,
+  registrarMovimientoParque,
+  listarMovimientosParques,
+};

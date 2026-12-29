@@ -10,9 +10,9 @@
 
 WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
   VALUES
-    (1, 'Tablas en el esquema public', 19,
+    (1, 'Tablas en el esquema public', 20,
         (SELECT count(*) FROM pg_tables WHERE schemaname = 'public')),
-    (2, 'Tablas protegidas con RLS', 19,
+    (2, 'Tablas protegidas con RLS', 20,
         (SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND rowsecurity)),
     (3, 'Permisos de la API pública (anon / authenticated)', 0,
         (SELECT count(*)
@@ -21,7 +21,7 @@ WITH comprobaciones (orden, comprobacion, esperado, obtenido) AS (
          CROSS JOIN LATERAL aclexplode(c.relacl) a
          WHERE n.nspname = 'public' AND c.relkind = 'r'
            AND a.grantee IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon', 'authenticated')))),
-    (4, 'Migraciones registradas', 17,
+    (4, 'Migraciones registradas', 18,
         (SELECT count(*) FROM public.pgmigrations)),
     (5, 'Tipos enumerados', 9,
         (SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace

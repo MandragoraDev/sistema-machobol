@@ -56,4 +56,66 @@ async function actualizarParque(id, cambios) {
   return conFotosDelPanel(parque);
 }
 
-module.exports = { fijarPreciosMadera, urlFoto, listarParques, listarDisenos, actualizarParque };
+/**
+ * Inventario de parques (interno: el asistente no lo muestra). Llegaron (INGRESO) o salieron (SALIDA, con motivo)
+ * `cantidad` parques de un modelo. Una salida mayor que el stock se rechaza sin cambiar nada.
+ */
+async function registrarMovimientoParque(id, { tipo, cantidad, motivo }, usuario) {
+  return db.withTransaction(async (client) => {
+    const parque = await catalogoRepository.parqueBloqueado(client, id);
+    if (!parque) {
+      throw new AppError(404, 'El parque no existe.');
+    }
+    const delta = tipo === 'INGRESO' ? cantidad : -cantidad;
+    const actualizado = await catalogoRepository.sumarStockParque(client, parque.id, delta);
+    if (!actualizado) {
+      throw new AppError(409, `Solo hay ${parque.stock_unidades} en stock de ${parque.nombre}: no pueden salir ${cantidad}.`);
+    }
+    const movimiento = await catalogoRepository.insertarMovimientoParque(client, {
+      producto_id: parque.id,
+      tipo,
+      cantidad: delta,
+      stock_resultante: actualizado.stock_unidades,
+      usuario_id: usuario.id,
+      motivo: motivo || null,
+    });
+    return { movimiento, stock_unidades: actualizado.stock_unidades };
+  });
+}
+
+function listarMovimientosParques(filtros) {
+  return catalogoRepository.listarMovimientosParques(filtros);
+}
+
+/**
+ * La venta de un parque descuenta una unidad, dentro de la transacción que inicia la producción del pedido. Sin stock
+ * no se bloquea la venta (se fabrica o se encarga como siempre): devuelve `{ sinStock: true }` para dejarlo anotado.
+ * Devuelve null si el producto no es un parque.
+ */
+async function descontarParqueVendido(client, { productoId, pedidoId, codigo, usuarioId }) {
+  const parque = await catalogoRepository.parqueBloqueado(client, productoId);
+  if (!parque) return null;
+  const actualizado = await catalogoRepository.sumarStockParque(client, parque.id, -1);
+  if (!actualizado) return { sinStock: true };
+  await catalogoRepository.insertarMovimientoParque(client, {
+    producto_id: parque.id,
+    tipo: 'SALIDA',
+    cantidad: -1,
+    stock_resultante: actualizado.stock_unidades,
+    pedido_id: pedidoId,
+    usuario_id: usuarioId,
+    motivo: `Venta: pedido ${codigo}`,
+  });
+  return { sinStock: false, stock_unidades: actualizado.stock_unidades };
+}
+
+module.exports = {
+  fijarPreciosMadera,
+  urlFoto,
+  listarParques,
+  listarDisenos,
+  actualizarParque,
+  registrarMovimientoParque,
+  listarMovimientosParques,
+  descontarParqueVendido,
+};

@@ -6,6 +6,7 @@ const AppError = require('../../utils/AppError');
 const { enlaceMaps, formatearDecimal, formatearFecha, formatearFechaHora, formatearM2, formatearTelefono, nombreMadera } = require('../../utils/formato');
 const { aEntero } = require('../cotizador/cotizador.calculo');
 const avisos = require('../avisos/avisos.service');
+const catalogoService = require('../catalogo/catalogo.service');
 const clientesRepository = require('../clientes/clientes.repository');
 const configuracionService = require('../configuracion/configuracion.service');
 const cotizadorService = require('../cotizador/cotizador.service');
@@ -273,7 +274,7 @@ function sinAnticipo(cuenta, motivo) {
  * (FOR UPDATE): dos pedidos que compiten por la última madera nunca la descuentan dos veces. Lo normal es el anticipo
  * cubierto; si en la reunión se acordó otro, el Admin puede iniciarla igual explicando el motivo (queda en el historial).
  * Si la madera no alcanza, el pedido queda en REVISION_STOCK y se avisa al encargado; cuando se repone, se reintenta
- * sin volver a pedir el anticipo: la producción ya estaba aprobada.
+ * sin volver a pedir el anticipo: la producción ya estaba aprobada. Un parque descuenta una unidad de su inventario.
  */
 async function iniciarProduccion(codigo, usuario, { motivo } = {}) {
   const efecto = await db.withTransaction(async (client) => {
@@ -314,9 +315,15 @@ async function iniciarProduccion(codigo, usuario, { motivo } = {}) {
         return { resultado: 'REVISION_STOCK', pedido, detalle, anticipo: conAnticipo };
       }
     }
+    // Un parque (sin tipo de portón) descuenta una unidad de su inventario, que es interno. Sin stock la venta sigue.
+    const parque = pedido.tipo_porton ? null : await catalogoService.descontarParqueVendido(client, {
+      productoId: pedido.producto_id, pedidoId: pedido.id, codigo: pedido.codigo, usuarioId: usuario.id,
+    });
     let nota = 'Anticipo cubierto: producción iniciada';
     if (reintento) nota = 'Madera repuesta: producción iniciada';
     else if (!conAnticipo) nota = `Producción iniciada ${sinAnticipo(cuenta, motivo)}`;
+    if (parque?.sinStock) nota += '. No había este parque en stock: no se descontó del inventario';
+    else if (parque) nota += `. Se descontó 1 del inventario de parques (quedan ${parque.stock_unidades})`;
     await pedidosRepository.anotarCambio(client, { usuarioId: usuario.id, motivo: nota });
     const fase = await pedidosRepository.iniciarProduccion(client, pedido.id);
     const madera = descuenta ? await ventasRepository.madera(client, pedido.madera_id) : null;

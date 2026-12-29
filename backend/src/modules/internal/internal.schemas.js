@@ -7,14 +7,15 @@ const waId = z.string().regex(/^\d{8,15}$/, 'Debe ser un número de WhatsApp (so
 const codigoCatalogo = (mensaje) => z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{2,40}$/, mensaje);
 
 // Solicitud de cotización de un portón (2026-12-23): el tipo, el diseño del catálogo (si eligió uno), las medidas
-// referenciales y el lugar de la instalación (la dirección escrita, la ubicación enviada por WhatsApp o las dos). Sin
-// madera ni accesorios: los propone Ventas. `observaciones` lleva lo que el cliente mencionó por su cuenta (una madera,
-// el motor) o que quiere otro diseño.
+// referenciales, los accesorios que eligió (desde el 2026-12-28: uno, los dos o ninguno, por su código) y el lugar de la
+// instalación (la dirección escrita, la ubicación enviada por WhatsApp o las dos). Sin madera: la propone Ventas.
+// `observaciones` lleva lo que el cliente mencionó por su cuenta (una madera) o que quiere otro diseño.
 const solicitudPorton = solicitud
   .pick({ tipo_porton: true, ancho_m: true, alto_m: true })
   .extend({
     wa_id: waId,
     diseno: codigoCatalogo('Código de diseño inválido').optional(),
+    accesorios: z.array(codigoCatalogo('Código de accesorio inválido')).max(5).optional(),
     direccion: z.string().trim().min(5, 'Escribe la dirección (mínimo 5 caracteres)').max(500).optional(),
     ubicacion: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
     observaciones: z.string().trim().max(500).optional(),

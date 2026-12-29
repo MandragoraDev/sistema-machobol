@@ -15,7 +15,8 @@ async function listarProductosActivos() {
   return rows;
 }
 
-const COLUMNAS_PARQUE = 'id, codigo, nombre, linea, descripcion, precio_fijo, fotos, activo, actualizado_en';
+// stock_unidades es interno (panel): el asistente lee el catálogo con listarProductosActivos, que no lo incluye.
+const COLUMNAS_PARQUE = 'id, codigo, nombre, linea, descripcion, precio_fijo, fotos, activo, stock_unidades, actualizado_en';
 
 /** Parques del catálogo (activos e inactivos), en el orden en que se cargaron: el de la lista de precios. */
 async function listarParques() {
@@ -35,6 +36,53 @@ async function actualizarParque(id, cambios) {
     [id, ...columnas.map((c) => cambios[c])],
   );
   return rows[0] || null;
+}
+
+/** Un parque del catálogo, bloqueado (FOR UPDATE) para cambiar su stock sin carreras. null si no es un parque. */
+async function parqueBloqueado(client, id) {
+  const { rows } = await client.query(
+    `SELECT id, nombre, stock_unidades FROM productos
+     WHERE id = $1 AND modo_precio = 'FIJO' AND codigo IS NOT NULL FOR UPDATE`,
+    [id],
+  );
+  return rows[0] || null;
+}
+
+/** Suma (o resta, con `cantidad` negativa) unidades; null si dejaría el stock en negativo. */
+async function sumarStockParque(client, id, cantidad) {
+  const { rows } = await client.query(
+    `UPDATE productos SET stock_unidades = stock_unidades + $2
+     WHERE id = $1 AND stock_unidades + $2 >= 0
+     RETURNING stock_unidades`,
+    [id, cantidad],
+  );
+  return rows[0] || null;
+}
+
+async function insertarMovimientoParque(client, { producto_id, tipo, cantidad, stock_resultante, pedido_id = null, usuario_id, motivo = null }) {
+  const { rows } = await client.query(
+    `INSERT INTO movimientos_parque (producto_id, tipo, cantidad, stock_resultante, pedido_id, usuario_id, motivo)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     RETURNING id, tipo, cantidad, stock_resultante, motivo, creado_en`,
+    [producto_id, tipo, cantidad, stock_resultante, pedido_id, usuario_id, motivo],
+  );
+  return rows[0];
+}
+
+/** Últimos movimientos de parques, con el modelo, el pedido (si fue una venta) y quién lo registró. */
+async function listarMovimientosParques({ limite }) {
+  const { rows } = await query(
+    `SELECT m.id, m.tipo, m.cantidad, m.stock_resultante, m.motivo, m.creado_en,
+            pr.nombre AS parque, p.codigo AS pedido_codigo, u.nombre AS usuario
+     FROM movimientos_parque m
+     JOIN productos pr ON pr.id = m.producto_id
+     LEFT JOIN pedidos p ON p.id = m.pedido_id
+     LEFT JOIN usuarios u ON u.id = m.usuario_id
+     ORDER BY m.creado_en DESC, m.id DESC
+     LIMIT $1`,
+    [limite],
+  );
+  return rows;
 }
 
 async function listarAccesoriosActivos() {
@@ -99,6 +147,10 @@ module.exports = {
   listarProductosActivos,
   listarParques,
   actualizarParque,
+  parqueBloqueado,
+  sumarStockParque,
+  insertarMovimientoParque,
+  listarMovimientosParques,
   listarAccesoriosActivos,
   guardarPrecio,
   preciosDeMadera,

@@ -1,10 +1,11 @@
-"""Solicitud de cotización de un portón (pedidos del dueño, 2026-12-22 y 2026-12-23): diseños, lugar de la instalación
-y el resumen.
+"""Solicitud de cotización de un portón (pedidos del dueño, 2026-12-22 y 2026-12-23; accesorios, 2026-12-28): diseños,
+lugar de la instalación y el resumen.
 
-El bot no da precios de portones ni pregunta la madera o los accesorios. Arma la solicitud con el tipo (corredizo,
-batiente o elevadizo de paneles), el diseño del catálogo (si hay diseños cargados para ese tipo), las medidas
-referenciales y dónde se instala; la encargada de ventas arma la propuesta (material, accesorios y precio) y se la envía
-al cliente en la proforma por este chat. Los diseños salen del catálogo del backend, con sus fotos.
+El bot no da precios de portones ni pregunta la madera. Arma la solicitud con el tipo (corredizo, batiente o elevadizo
+de paneles), el diseño del catálogo (si hay diseños cargados para ese tipo), las medidas referenciales, los accesorios
+que elige el cliente (uno, los dos o ninguno) y dónde se instala; la encargada de ventas arma la propuesta (material y
+precio, con los accesorios) y se la envía al cliente en la proforma por este chat. Los diseños salen del catálogo del
+backend, con sus fotos.
 """
 import json
 import re
@@ -136,6 +137,7 @@ def mensaje_solicitud(
     diseno: Optional[Diseno],
     ancho: Any,
     alto: Any,
+    accesorios: List[str],
     preferencias: List[str],
     ubicacion: Dict[str, Any],
 ) -> str:
@@ -145,12 +147,13 @@ def mensaje_solicitud(
     lineas = [
         f"¡Listo! Registré su solicitud de cotización *{codigo}*:",
         f"• {porton} de {formatear_metros(ancho)} m × {formatear_metros(alto)} m (medidas referenciales)",
+        f"• Con {' y '.join(accesorios)}" if accesorios else "• Sin accesorios",
         f"• Instalación: {describir_lugar(ubicacion)}",
     ]
     if preferencias:
         lineas.append(f"• Le paso a ventas lo que me comentó: {', '.join(preferencias)}")
     lineas.append(
         "Nuestra encargada de ventas le enviará por este chat, en menos de 24 horas, la proforma con su propuesta: "
-        "la madera, los accesorios y el precio."
+        "la madera y el precio."
     )
     return "\n".join(lineas)

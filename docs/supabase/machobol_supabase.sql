@@ -2,7 +2,7 @@
 -- MACHOBOL: creación completa de la base de datos en Supabase (SQL Editor)
 --
 -- Ejecutar UNA sola vez, sobre un proyecto vacío. Todo corre en una transacción: si algo falla, no queda nada a medias.
--- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-28 (17 migraciones).
+-- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-28 (18 migraciones).
 -- No editar a mano: los cambios futuros se hacen con una migración nueva y `npm run db:migrate`.
 --
 -- Después de ejecutarlo, falta solo el usuario Administrador: lo crea `npm run db:seed` con los datos del .env
@@ -964,6 +964,45 @@ WHERE diseno_id = (SELECT id FROM disenos_porton WHERE codigo = 'CORREDIZO_HORIZ
 DELETE FROM disenos_porton WHERE codigo = 'CORREDIZO_HORIZONTAL_ALUMINIO';
 
 INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620816000_quitar-diseno-horizontal-de-aluminio', now());
+
+-- ====================================================================================================
+-- Migración 1793620817000_inventario-de-parques
+-- ====================================================================================================
+
+-- Inventario de parques (pedido del dueño, 2026-12-28): cuántos parques de cada modelo hay. Es interno: el asistente no
+-- lo muestra y el pedido sigue igual. El personal registra los que llegan y los que salen; la venta descuenta uno sola,
+-- al iniciar la producción del pedido (el mismo momento en que un portón descuenta su madera).
+
+-- 1. Unidades en stock de cada modelo. Solo los parques las llevan: los portones se cotizan por m².
+ALTER TABLE productos
+  ADD COLUMN stock_unidades INTEGER NOT NULL DEFAULT 0,
+  ADD CONSTRAINT ck_productos_stock_unidades CHECK (stock_unidades >= 0 AND (modo_precio = 'FIJO' OR stock_unidades = 0));
+
+-- 2. Movimientos: INGRESO (llegaron) o SALIDA (se fueron, o los vendió un pedido), con el stock que quedó.
+CREATE TABLE movimientos_parque (
+  id                INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  producto_id       INTEGER          NOT NULL REFERENCES productos (id),
+  tipo              tipo_movimiento  NOT NULL,
+  cantidad          INTEGER          NOT NULL,
+  stock_resultante  INTEGER          NOT NULL,
+  pedido_id         INTEGER          REFERENCES pedidos (id),
+  usuario_id        INTEGER          REFERENCES usuarios (id),
+  motivo            TEXT,
+  creado_en         TIMESTAMPTZ      NOT NULL DEFAULT now(),
+  CONSTRAINT ck_movimientos_parque_signo CHECK (
+    (tipo = 'INGRESO' AND cantidad > 0) OR (tipo = 'SALIDA' AND cantidad < 0)
+  ),
+  CONSTRAINT ck_movimientos_parque_stock CHECK (stock_resultante >= 0)
+);
+
+CREATE INDEX ix_movimientos_parque_creado ON movimientos_parque (creado_en DESC, id DESC);
+-- Un pedido descuenta su parque una sola vez.
+CREATE UNIQUE INDEX ux_movimientos_parque_por_pedido ON movimientos_parque (pedido_id) WHERE pedido_id IS NOT NULL;
+
+-- Como las demás tablas: solo el backend la lee (la API pública de Supabase no tiene permisos).
+ALTER TABLE movimientos_parque ENABLE ROW LEVEL SECURITY;
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620817000_inventario-de-parques', now());
 
 -- ====================================================================================================
 -- Datos base del sistema (equivalente a `npm run db:seed`, sin el usuario Administrador)

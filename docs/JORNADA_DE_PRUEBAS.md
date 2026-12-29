@@ -20,12 +20,12 @@ personal atiende los pedidos en el panel. Los casos completos están en [UAT_MAC
 
 1. **Parque para un kínder.** Dirige un kínder y quiere un parque. Pregunte qué parques hay, vea las fotos de un modelo
    y pida la cotización. Si le gusta, pida una reunión para el sábado en la mañana.
-2. **Portón corredizo.** Quiere un portón corredizo de unos 4 metros por 2,20 para su casa. Elija un diseño y envíe su
-   ubicación (📎 → Ubicación). Espere la propuesta de Ventas y acéptela.
+2. **Portón corredizo.** Quiere un portón corredizo de unos 4 metros por 2,20 para su casa. Elija un diseño, pida el
+   motor y la puerta de ingreso, y envíe su ubicación (📎 → Ubicación). Espere la propuesta de Ventas y acéptela.
 3. **Portón batiente con preferencias.** Quiere un portón batiente. En algún momento diga que lo quiere de tajibo y con
    motor. Espere la propuesta y pregunte lo que quiera con «Tengo dudas».
-4. **Portón elevadizo.** Quiere un portón elevadizo para su garaje, de 3 por 2,40. Escriba la dirección en vez de
-   enviar la ubicación. Espere la propuesta y pulse «Ahora no».
+4. **Portón elevadizo.** Quiere un portón elevadizo para su garaje, de 3 por 2,40, sin accesorios. Escriba la dirección
+   en vez de enviar la ubicación. Espere la propuesta y pulse «Ahora no».
 5. **Consultas.** Pregunte dónde están, el horario de atención, si aceptan cheque y cuánto tardan en fabricar.
 6. **Su pedido y un asesor.** Pregunte cómo va su pedido y después pida hablar con un asesor.
 

@@ -18,9 +18,10 @@ WhatsApp → backend /api/webhooks/whatsapp → Rasa :5005 (canal REST) → serv
 | `actions/portones.py` | Solicitud de un portón: diseños del catálogo (hasta tres por tipo, con foto), ubicación, dirección escrita y el resumen |
 
 **Portones (desde el 2026-12-23):** el bot pregunta el tipo (corredizo, batiente o elevadizo de paneles), el diseño, las
-medidas referenciales y dónde se instala. No pregunta la madera ni los accesorios: si el cliente los nombra («de
-tajibo», «con motor»), `action_anotar_preferencias` los anota en el slot `preferencias` y llegan a Ventas en las
-observaciones de la solicitud. La encargada de ventas arma la propuesta (material, accesorios y precio) en el panel.
+medidas referenciales, los accesorios (desde el 2026-12-28: motor, puerta de ingreso, los dos o ninguno; el elevadizo
+solo lleva la puerta) y dónde se instala. No pregunta la madera: si el cliente la nombra («de tajibo»),
+`action_anotar_preferencias` la anota en el slot `preferencias` y llega a Ventas en las observaciones de la solicitud.
+La encargada de ventas arma la propuesta (material y precio, con los accesorios ya marcados) en el panel.
 
 **Archivos:** la proforma no pasa por Rasa. El bot responde con un mensaje `custom`
 (`{"adjunto": "proforma", "pedido": "MCH-…"}`) y el backend genera el archivo, comprueba que el pedido

@@ -17,7 +17,7 @@ const PERMISOS = [
   },
   {
     rol: 'TALLER',
-    puede: 'Avanza los pedidos por las fases del taller, programa las instalaciones y registra el ingreso de trocas.',
+    puede: 'Avanza los pedidos por las fases del taller, programa las instalaciones, registra el ingreso de trocas y las llegadas y salidas de parques.',
   },
 ];
 

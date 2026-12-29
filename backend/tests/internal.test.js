@@ -184,11 +184,54 @@ describeConBD('API interna para Rasa', () => {
     expect(sinLugar.body.detalles).toEqual([{ campo: 'direccion', mensaje: 'Falta la ubicación o la dirección de la instalación' }]);
   });
 
-  it('POST /solicitudes-porton ya no recibe la madera ni los accesorios: los propone Ventas', async () => {
-    const res = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, madera_id: 1, accesorios: ['MOTOR_CORREDIZO'] });
-    expect(res.status).toBe(201);
-    const { body: pedido } = await request(app).get(`/api/pedidos/${res.body.codigo}`).set('Authorization', `Bearer ${await tokenAdmin()}`);
-    expect(pedido).toMatchObject({ madera: null, adicionales: [], precio_m2: null });
+  it('POST /solicitudes-porton guarda los accesorios que eligió el cliente, sin precio; la madera la propone Ventas', async () => {
+    await esperarPendientes(); // los avisos de las pruebas anteriores
+    await db.query("UPDATE configuracion_negocio SET whatsapp_avisos = '59170000999'");
+    avisos.olvidarAvisos();
+    const espia = jest.spyOn(graph, 'enviar');
+    try {
+      const res = await interna('post', '/solicitudes-porton')
+        .send({ ...SOLICITUD, madera_id: 1, accesorios: ['MOTOR_CORREDIZO', 'PUERTA_INGRESO', 'MOTOR_CORREDIZO'] });
+      expect(res.status).toBe(201);
+      const { body: pedido } = await request(app).get(`/api/pedidos/${res.body.codigo}`).set('Authorization', `Bearer ${await tokenAdmin()}`);
+      expect(pedido).toMatchObject({ madera: null, precio_m2: null, total_final: '0.00' });
+      expect(pedido.adicionales).toEqual([
+        { codigo: 'MOTOR_CORREDIZO', nombre: 'Motor para portón corredizo', tipo_adicional: 'ACCESORIO', precio: null },
+        { codigo: 'PUERTA_INGRESO', nombre: 'Puerta de ingreso peatonal', tipo_adicional: 'ACCESORIO', precio: null },
+      ]);
+      // La encargada ve en el aviso los accesorios que pidió el cliente.
+      await esperarPendientes();
+      const avisosEnviados = espia.mock.calls.filter(([numero]) => numero === '59170000999');
+      expect(avisosEnviados).toHaveLength(1);
+      expect(avisosEnviados[0][1].template.components[0].parameters[1].text)
+        .toContain('Portón Corredizo de 4,00 × 2,20 m, con motor para portón corredizo y puerta de ingreso peatonal (medidas referenciales)');
+    } finally {
+      espia.mockRestore();
+      await db.query('UPDATE configuracion_negocio SET whatsapp_avisos = NULL');
+    }
+
+    // Sin accesorios (el cliente eligió «Ninguno»), el pedido queda sin adicionales.
+    const ninguno = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, accesorios: [] });
+    expect(ninguno.status).toBe(201);
+    const { body: sinAccesorios } = await request(app).get(`/api/pedidos/${ninguno.body.codigo}`).set('Authorization', `Bearer ${await tokenAdmin()}`);
+    expect(sinAccesorios.adicionales).toEqual([]);
+  });
+
+  it('POST /solicitudes-porton rechaza un accesorio de otro tipo de portón, retirado o que no existe', async () => {
+    const contar = async () => (await db.query('SELECT count(*)::int AS total FROM pedidos')).rows[0].total;
+    const antes = await contar();
+    const otroTipo = await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, accesorios: ['MOTOR_BATIENTE'] });
+    expect(otroTipo.status).toBe(400);
+    expect(otroTipo.body.error).toBe('Accesorios no disponibles para un portón corredizo: MOTOR_BATIENTE.');
+    expect((await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, accesorios: ['TECHO_SOLAR'] })).status).toBe(400);
+    expect((await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, accesorios: ['motor corredizo'] })).status).toBe(400);
+    await db.query("UPDATE accesorios SET activo = false WHERE codigo = 'PUERTA_INGRESO'");
+    try {
+      expect((await interna('post', '/solicitudes-porton').send({ ...SOLICITUD, accesorios: ['PUERTA_INGRESO'] })).status).toBe(400);
+    } finally {
+      await db.query("UPDATE accesorios SET activo = true WHERE codigo = 'PUERTA_INGRESO'");
+    }
+    expect(await contar()).toBe(antes);
   });
 
   it('POST /solicitudes-porton acepta el portón elevadizo de paneles, con su diseño', async () => {

@@ -77,18 +77,20 @@ function Sugerido({ calculo, error, onUsar }) {
 
 /**
  * Propuesta para un portón pedido por WhatsApp (Admin y Ventas, 2026-12-23). El cliente eligió el tipo, el diseño y sus
- * medidas referenciales; aquí la encargada elige el material (con un diseño del catálogo, solo los de su material),
- * corrige las medidas si hace falta, marca los accesorios (sin precio fijo: su costo lo pone ella) y ve el precio sugerido
+ * medidas referenciales, y los accesorios que quiere (desde el 2026-12-28 se los pregunta el asistente: vienen marcados);
+ * aquí la encargada elige el material (con un diseño del catálogo, solo los de su material), corrige las medidas si hace
+ * falta, ajusta los accesorios (sin precio fijo: su costo lo pone ella) y ve el precio sugerido
  * interno. Envía su precio con el detalle de la propuesta (qué incluye, plazos, otras opciones): el cliente recibe la
  * proforma por WhatsApp, con la pregunta para agendar la reunión. Como le llega al cliente, se confirma antes.
  */
 export default function EnviarCotizacion({ pedido, onHecho }) {
   const tipo = pedido.producto.tipo_porton;
+  const delCliente = pedido.adicionales.filter((a) => a.tipo_adicional === 'ACCESORIO');
   const [form, setForm] = useState({
     madera_id: '',
     ancho_m: String(Number(pedido.ancho_m)),
     alto_m: String(Number(pedido.alto_m)),
-    accesorios: [],
+    accesorios: delCliente.map((a) => a.codigo),
     precio: '',
     nota: '',
   });
@@ -237,9 +239,12 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
         {accesorios?.length > 0 && (
           <fieldset>
             <legend className="mb-1 text-sm font-medium text-stone-700">Accesorios</legend>
-            {accesorios.some((a) => a.precio == null) && (
-              <p className="mb-1 text-xs text-stone-500">Su precio varía: el costo de los que marques lo incluyes en el precio a cotizar.</p>
-            )}
+            <p className="mb-1 text-xs text-stone-500">
+              {delCliente.length > 0
+                ? `El cliente pidió ${delCliente.map((a) => a.nombre.toLowerCase()).join(' y ')}: vienen marcados.`
+                : 'El cliente no pidió accesorios.'}
+              {accesorios.some((a) => a.precio == null) && ' Su precio varía: el costo de los que marques lo incluyes en el precio a cotizar.'}
+            </p>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {accesorios.map((a) => (
                 <label key={a.codigo} className="flex items-center gap-2 text-sm text-stone-700">

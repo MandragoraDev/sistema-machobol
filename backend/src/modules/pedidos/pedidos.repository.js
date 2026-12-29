@@ -122,7 +122,7 @@ async function bloquear(client, { id, codigo }) {
   );
   if (!bloqueado) return null;
   const { rows } = await client.query(
-    `SELECT p.id, p.codigo, p.cliente_id, c.wa_id, c.nombre AS cliente_nombre, p.total_final, p.madera_id,
+    `SELECT p.id, p.codigo, p.cliente_id, c.wa_id, c.nombre AS cliente_nombre, p.total_final, p.producto_id, p.madera_id,
             p.madera_requerida_m2, p.creado_en, p.fecha_reunion,
             e.codigo AS estado, e.nombre AS estado_nombre, f.orden AS fase_orden,
             pr.tipo_porton, d.nombre AS diseno_nombre, d.material AS diseno_material

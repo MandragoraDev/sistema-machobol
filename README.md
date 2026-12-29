@@ -153,15 +153,14 @@ Meta, solo los números de la lista de destinatarios permitidos (máximo 5) reci
 El bot **nunca cobra**. Responde consultas (ubicación, horario, formas de pago, tiempo de fabricación, cobertura) con
 los datos que el Admin edita en **Configuración**.
 
-**Portones (desde el 2026-12-22): el bot no da precios.** Arma una **solicitud de cotización**: diseño del catálogo (una
-tarjeta con foto por diseño, si hay diseños cargados para ese tipo), medidas referenciales, material y accesorios (sin
-precios ni stock) y el lugar de la instalación (la ubicación de WhatsApp o la dirección escrita). **El diseño define el
-material:** con un diseño de aluminio no pregunta el material; con uno de madera ofrece solo maderas; con «Otro
-diseño», todos (si no caben en una lista de WhatsApp, primero pregunta «¿de madera o de aluminio?»). El aluminio se
-carga en **Inventario** como un material más (selector «Material»), con sus precios. La solicitud queda
-**Por cotizar** y el encargado recibe un aviso con un **precio sugerido interno** (la fórmula del
-[plan](PLAN_MACHOBOL.md#21-cotizador-paramétrico-regla-fija), con aritmética entera). La encargada de ventas la revisa en
-el panel y **envía la cotización con su precio**: el cliente recibe el precio, la proforma en PDF y los botones «Sí,
+**Portones (desde el 2026-12-22): el bot no da precios.** Arma una **solicitud de cotización**: tipo, diseño del
+catálogo (una tarjeta con foto por diseño, si hay diseños cargados para ese tipo), medidas referenciales, accesorios
+(motor, puerta de ingreso, los dos o ninguno, sin precios; el elevadizo solo lleva la puerta) y el lugar de la
+instalación (la ubicación de WhatsApp o la dirección escrita). No pregunta la madera: la propone Ventas, y **el diseño
+define el material** (con un diseño de aluminio, solo aluminio; con uno de madera, solo maderas). La solicitud queda
+**Por cotizar**, con los accesorios elegidos, y el encargado recibe un aviso. La encargada de ventas arma la propuesta
+en el panel (ve un **precio sugerido interno** con la fórmula del
+[plan](PLAN_MACHOBOL.md#21-cotizador-paramétrico-regla-fija)) y **envía la cotización con su precio**: el cliente recibe el precio, la proforma en PDF y los botones «Sí,
 agendar», «Tengo dudas» y «Ahora no». Si pasaron más de 24 h desde su último mensaje, va la plantilla
 `machobol_cotizacion_lista`, con el botón «Ver proforma».
 
@@ -192,6 +191,7 @@ y las reuniones por agendar. En la ficha del pedido:
 | `PUT /api/catalogo/precios/:maderaId` | Admin | Precio por m² de una madera para cada tipo de portón |
 | `GET /api/catalogo/parques` · `PUT /api/catalogo/parques/:id` | Todos · Admin | Catálogo de parques con fotos · precio, descripción y si se ofrece |
 | `GET /api/catalogo/portones` | Todos | Diseños de portón que muestra el asistente, con sus fotos |
+| `POST /api/catalogo/parques/:id/movimientos` · `GET /api/catalogo/parques/movimientos` | Admin, Taller · Todos | Inventario de parques (interno): llegada o salida (`{ tipo: INGRESO \| SALIDA, cantidad, motivo }`, la salida con motivo) · últimos movimientos. La venta descuenta uno al iniciar la producción |
 | `POST /api/pedidos` | Admin, Ventas | Cotiza y crea el pedido `COTIZADO` |
 | `POST /api/ventas/pedidos/:codigo/cotizar` | Admin, Ventas | Envía la cotización de una solicitud de portón: `{ precio, nota?, desde: { estado } }`; pasa a `COTIZADO` y llega al cliente por WhatsApp con la proforma |
 | `GET /api/pedidos/:codigo` · `/proforma` | Todos · Admin, Ventas | Detalle del pedido · proforma en PDF |
