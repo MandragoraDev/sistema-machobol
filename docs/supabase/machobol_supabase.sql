@@ -2,7 +2,7 @@
 -- MACHOBOL: creación completa de la base de datos en Supabase (SQL Editor)
 --
 -- Ejecutar UNA sola vez, sobre un proyecto vacío. Todo corre en una transacción: si algo falla, no queda nada a medias.
--- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-27 (16 migraciones).
+-- Generado el 2026-11-25 a partir de backend/src/db/migrations y del seed; actualizado el 2026-12-28 (17 migraciones).
 -- No editar a mano: los cambios futuros se hacen con una migración nueva y `npm run db:migrate`.
 --
 -- Después de ejecutarlo, falta solo el usuario Administrador: lo crea `npm run db:seed` con los datos del .env
@@ -952,6 +952,18 @@ UPDATE accesorios SET precio = NULL WHERE tipo_adicional = 'ACCESORIO';
 ALTER TABLE pedido_accesorios ALTER COLUMN precio_aplicado DROP NOT NULL;
 
 INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620815000_accesorios-sin-precio-fijo', now());
+
+-- ====================================================================================================
+-- Migración 1793620816000_quitar-diseno-horizontal-de-aluminio
+-- ====================================================================================================
+
+-- El dueño retira el diseño corredizo «Horizontal de aluminio», cuya foto tenía el logo de AluMad (2026-12-28).
+-- Quedan 5 diseños: 2 corredizos, 2 batientes y 1 elevadizo. Un pedido que lo hubiera elegido queda como «Otro diseño».
+UPDATE pedidos SET diseno_id = NULL
+WHERE diseno_id = (SELECT id FROM disenos_porton WHERE codigo = 'CORREDIZO_HORIZONTAL_ALUMINIO');
+DELETE FROM disenos_porton WHERE codigo = 'CORREDIZO_HORIZONTAL_ALUMINIO';
+
+INSERT INTO public.pgmigrations (name, run_on) VALUES ('1793620816000_quitar-diseno-horizontal-de-aluminio', now());
 
 -- ====================================================================================================
 -- Datos base del sistema (equivalente a `npm run db:seed`, sin el usuario Administrador)

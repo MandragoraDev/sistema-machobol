@@ -16,22 +16,22 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 | Concepto | Cifra |
 |---|---|
 | Tablas del sistema | 18 (Supabase muestra 19, porque cuenta `pgmigrations`, la tabla de control de las migraciones) |
-| Migraciones versionadas | 16 |
+| Migraciones versionadas | 17 |
 | Tipos enumerados | 9 |
 | Estados del pedido | 9 |
 | Fases de producción | 11 |
 | Productos | 11: 3 tipos de portón (por m²) y 8 parques infantiles (precio fijo) |
-| Diseños de portón con foto | 6: 3 corredizos, 2 batientes y 1 elevadizo |
+| Diseños de portón con foto | 5: 2 corredizos, 2 batientes y 1 elevadizo |
 | Materiales en inventario | 12 activos: 10 maderas, el aluminio y el cuchi (solo parques) |
 | Accesorios | 3, sin precio fijo: motor corredizo, motor batiente y puerta de ingreso peatonal |
 | Avisos al encargado por WhatsApp | 6 tipos |
 | Plantillas de WhatsApp | 3 |
-| Pantallas del panel | 9 |
+| Pantallas del panel | 10 |
 | Intenciones del asistente (NLU) | 20, con 566 ejemplos de entrenamiento |
 | F1 ponderado (validación cruzada de 5 particiones) | intenciones 0,892 y entidades 0,901 (mínimo exigido: 0,85) |
-| Pruebas automatizadas del backend | 243 en 22 suites, todas aprobadas |
+| Pruebas automatizadas del backend | 245 en 22 suites, todas aprobadas |
 | Pruebas automatizadas del asistente | 103, todas aprobadas |
-| Casos de prueba de aceptación (UAT) | 45 |
+| Casos de prueba de aceptación (UAT) | 46 |
 | Contenedores en producción | 5 |
 
 ---
@@ -155,12 +155,11 @@ Los parques no usan el cotizador, porque tienen precio fijo.
 ### 3.1 Portones
 
 - **Tipos (3):** corredizo, batiente y elevadizo de paneles.
-- **Diseños (6), con fotos provisionales del dueño:**
+- **Diseños (5), con fotos provisionales del dueño:**
 
 | Tipo | Diseño | Material |
 |---|---|---|
 | Corredizo | Horizontal de madera con aluminio | Madera |
-| Corredizo | Horizontal de aluminio | Aluminio |
 | Corredizo | Vertical de aluminio | Aluminio |
 | Batiente | Rombo de madera | Madera |
 | Batiente | Vertical de aluminio | Aluminio |
@@ -344,6 +343,7 @@ Procedimiento en [docs/REENTRENAMIENTO_NLU.md](REENTRENAMIENTO_NLU.md):
 | Dashboard | Todos (distinto por rol) | Reuniones por agendar y próximas, cobrado en el mes, pedidos en curso, los materiales bajo el mínimo y los últimos movimientos |
 | Ventas | Admin, Ventas | Bandeja con el filtro «Por cotizar» y el tiempo de espera de cada solicitud; propuesta de un portón; descargar la proforma; agendar reunión; precio acordado; pagos; iniciar producción (con motivo si falta el anticipo); anular (solo Admin) y filtro de anulados |
 | Logística | Todos | Calendario de reuniones (las próximas y, plegadas, las pasadas) e instalaciones, tablero por fases y ficha del pedido (venta, pagos, fase, historial) |
+| Portones | Todos | Los diseños que el asistente muestra con foto, por tipo, y el precio por m² de cada material (se edita en Inventario) |
 | Parques infantiles | Todos (solo el Admin edita) | Catálogo con fotos, gama y precio; el Admin cambia precios y descripciones y decide qué modelos ofrece el asistente |
 | Inventario | Todos (cada rol edita lo suyo) | Materiales con su stock, mínimo y 3 precios por m²; ingresos de troca, ajustes y kardex |
 | Reportes | Admin | Cobros, pedidos y consumo de madera en un rango de fechas, con totales; exporta a Excel (CSV) y PDF |
@@ -448,7 +448,7 @@ alerta igual aparece en el Dashboard del panel.
   verificación del certificado. Solo el backend accede.
 - **Pruebas:** usan una base local separada, nunca la de producción.
 
-**Migraciones (16):**
+**Migraciones (17):**
 
 | # | Migración | Qué hace |
 |---|---|---|
@@ -468,9 +468,10 @@ alerta igual aparece en el Dashboard del panel.
 | 14 | materiales-y-disenos-de-portones | Tipo `tipo_material` (madera o aluminio) y los 5 primeros diseños |
 | 15 | porton-elevadizo-y-propuesta-de-ventas | Tipo elevadizo, su producto y diseño, y las restricciones de la propuesta |
 | 16 | accesorios-sin-precio-fijo | Los precios de los accesorios pasan a ser opcionales |
+| 17 | quitar-diseno-horizontal-de-aluminio | Retira el diseño corredizo «Horizontal de aluminio», a pedido del dueño |
 
 El diccionario de datos `docs/Diccionario_de_datos_y_validacion_NLU.docx` es del 25 de noviembre: hay que regenerarlo
-con las migraciones 10 a 16 y con las cifras del NLU de la sección 5.4.
+con las migraciones 10 a 17 y con las cifras del NLU de la sección 5.4.
 
 ---
 
@@ -480,6 +481,7 @@ con las migraciones 10 a 16 y con las cifras del NLU de la sección 5.4.
 |---|---|---|
 | `POST /api/ventas/pedidos/:codigo/cotizar` | Admin, Ventas | Envía la propuesta: material, medidas, accesorios, precio y detalle |
 | `POST /api/ventas/pedidos/:codigo/anular` | Admin | Anula un pedido con motivo. `GET /api/ventas/pedidos` acepta `?estado=CANCELADO` |
+| `GET /api/catalogo/portones` | Todos | Diseños de portón con sus fotos, para la página Portones |
 | `GET /api/ventas/reuniones` | Admin, Ventas | Todas las reuniones con clientes, también las pasadas y las de pedidos ya en producción o entregados |
 | `GET /api/cotizaciones/accesorios?tipo_porton=…` | Panel | Accesorios compatibles con ese tipo de portón |
 | `GET /api/reportes/:tipo`, `/csv` y `/pdf` | Admin | Reportes de cobros, pedidos y consumo de madera |
@@ -708,7 +710,6 @@ los mensajes no entendidos, que es la entrada del reentrenamiento.
 **Del negocio:**
 - Los precios reales por m² de cada material, para los tres tipos de portón (hoy son provisionales).
 - Qué tarara usan los parques: la amarilla, la colorada o las dos.
-- Fotos de 2 diseños más de elevadizo y 1 más de batiente, para tener 3 por tipo.
 - Si se vende el motor del elevadizo. Se agregaría como accesorio, sin precio.
 - Probar el flujo con la encargada de ventas.
 

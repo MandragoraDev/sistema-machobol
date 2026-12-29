@@ -881,9 +881,12 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     cada uno, porque según el dueño siempre hay sobrestock, y un stock mínimo de 30 m². Donde faltaban precios por m²
     de portón se pusieron unos provisionales (2.470 / 2.500 / 2.500 Bs), y el Cedro de ejemplo quedó desactivado.
   - **Pendiente del negocio:** reemplazar los precios provisionales por los del dueño (también los del elevadizo);
-    confirmar si la «tarara» de los parques es la amarilla, la colorada o las dos; fotos de 2 diseños más de elevadizo
-    y 1 más de batiente (para tener 3 por tipo); el motor del elevadizo, si se vende (hoy solo la puerta de ingreso es
-    compatible; se agrega como accesorio, sin precio); y probar el flujo con la encargada de ventas.
+    confirmar si la «tarara» de los parques es la amarilla, la colorada o las dos; el motor del elevadizo, si se vende
+    (hoy solo la puerta de ingreso es compatible; se agrega como accesorio, sin precio); y probar el flujo con la
+    encargada de ventas.
+  - **Diseño «Horizontal de aluminio» retirado (2026-12-28, pedido del dueño):** su foto tenía el logo de AluMad.
+    Migración 17 (`1793620816000_quitar-diseno-horizontal-de-aluminio`) lo borra y su foto sale del panel. Quedan 5
+    diseños (2 corredizos, 2 batientes y 1 elevadizo), y el dueño ya no enviará más fotos: no hace falta tener 3 por tipo.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).

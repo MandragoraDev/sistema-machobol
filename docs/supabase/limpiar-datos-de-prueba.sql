@@ -24,7 +24,7 @@ UPDATE inventario_madera SET activo = false WHERE especie = 'Cedro';
 UPDATE inventario_madera SET stock_actual_m2 = 0;
 
 -- Usuarios de prueba.
-DELETE FROM usuarios WHERE email IN ('ventas.prueba@machobol.local', 'taller.prueba@machobol.local');
+DELETE FROM usuarios WHERE email IN ('ventas@machobol.com', 'taller@machobol.com');
 
 COMMIT;
 

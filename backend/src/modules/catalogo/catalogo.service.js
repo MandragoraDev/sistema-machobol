@@ -29,10 +29,19 @@ function urlFoto(ruta) {
   return `${env.urlPublica}/${ruta.replace(/^\/+/, '')}`;
 }
 
-/** Parques del catálogo para el panel: las fotos van como rutas del propio panel ("/parques/…"). */
+/** Para el panel, las fotos van como rutas del propio panel ("/parques/…", "/portones/…"). */
+function conFotosDelPanel(item) {
+  return { ...item, fotos: item.fotos.map((ruta) => `/${ruta.replace(/^\/+/, '')}`) };
+}
+
+/** Parques del catálogo para el panel. */
 async function listarParques() {
-  const parques = await catalogoRepository.listarParques();
-  return parques.map((p) => ({ ...p, fotos: p.fotos.map((ruta) => `/${ruta.replace(/^\/+/, '')}`) }));
+  return (await catalogoRepository.listarParques()).map(conFotosDelPanel);
+}
+
+/** Diseños de portón que el asistente muestra con foto, para el catálogo del panel (por tipo). */
+async function listarDisenos() {
+  return (await catalogoRepository.listarDisenosActivos()).map(conFotosDelPanel);
 }
 
 /**
@@ -44,7 +53,7 @@ async function actualizarParque(id, cambios) {
   if (!parque) {
     throw new AppError(404, 'El parque no existe.');
   }
-  return { ...parque, fotos: parque.fotos.map((ruta) => `/${ruta.replace(/^\/+/, '')}`) };
+  return conFotosDelPanel(parque);
 }
 
-module.exports = { fijarPreciosMadera, urlFoto, listarParques, actualizarParque };
+module.exports = { fijarPreciosMadera, urlFoto, listarParques, listarDisenos, actualizarParque };

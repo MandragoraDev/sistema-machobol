@@ -9,6 +9,7 @@ import UsuariosPage from '../features/usuarios/UsuariosPage.jsx';
 import LogisticaPage from '../features/logistica/LogisticaPage.jsx';
 import VentasPage from '../features/ventas/VentasPage.jsx';
 import ParquesPage from '../features/catalogo/ParquesPage.jsx';
+import PortonesPage from '../features/catalogo/PortonesPage.jsx';
 import ReportesPage from '../features/reportes/ReportesPage.jsx';
 import ConfiguracionPage from '../features/configuracion/ConfiguracionPage.jsx';
 
@@ -29,6 +30,7 @@ export default function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/inventario" element={<InventarioPage />} />
         <Route path="/logistica" element={<LogisticaPage />} />
+        <Route path="/portones" element={<PortonesPage />} />
         <Route path="/parques" element={<ParquesPage />} />
         <Route
           path="/ventas"

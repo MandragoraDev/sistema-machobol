@@ -15,7 +15,7 @@ WhatsApp → backend /api/webhooks/whatsapp → Rasa :5005 (canal REST) → serv
 | `actions/` | Acciones personalizadas: catálogo, consultas generales, validación de los formularios, cotización, solicitud de reunión y estado del pedido (todo lo calcula el backend) |
 | `actions/negocio.py` | Respuestas a las consultas generales (con los datos que el Admin edita en el panel) y al estado de los pedidos |
 | `actions/medidas.py` | Lector de medidas ("4x2,20", "2,20 de alto", "dos por dos y medio"), con pruebas en `tests/` |
-| `actions/portones.py` | Solicitud de un portón: diseños del catálogo (tres por tipo, con foto), ubicación, dirección escrita y el resumen |
+| `actions/portones.py` | Solicitud de un portón: diseños del catálogo (hasta tres por tipo, con foto), ubicación, dirección escrita y el resumen |
 
 **Portones (desde el 2026-12-23):** el bot pregunta el tipo (corredizo, batiente o elevadizo de paneles), el diseño, las
 medidas referenciales y dónde se instala. No pregunta la madera ni los accesorios: si el cliente los nombra («de

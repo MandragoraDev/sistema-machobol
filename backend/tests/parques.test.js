@@ -64,6 +64,29 @@ describeConBD('Catálogo de parques infantiles (Sprint 7)', () => {
     });
   });
 
+  describe('Panel: GET /api/catalogo/portones', () => {
+    it('todos los roles ven los diseños activos por tipo (corredizo, batiente, elevadizo), con su material y sus fotos', async () => {
+      await db.query(
+        `INSERT INTO disenos_porton (codigo, tipo_porton, nombre, material, fotos, activo) VALUES
+           ('BATIENTE_ROMBO', 'BATIENTE', 'Rombo de madera', 'MADERA', ARRAY['portones/batiente-rombo-1.jpg', 'portones/batiente-rombo-2.jpg'], true),
+           ('CORREDIZO_ALU', 'CORREDIZO', 'Vertical de aluminio', 'ALUMINIO', ARRAY['portones/corredizo-vertical-aluminio-1.jpg'], true),
+           ('ELEVADIZO_PANELES', 'ELEVADIZO', 'Paneles color madera', NULL, '{}', true),
+           ('CORREDIZO_VIEJO', 'CORREDIZO', 'Retirado', 'MADERA', '{}', false)`,
+      );
+      const res = await conToken(taller, 'get', '/api/catalogo/portones');
+      expect(res.status).toBe(200);
+      expect(res.body.map((d) => d.codigo)).toEqual(['CORREDIZO_ALU', 'BATIENTE_ROMBO', 'ELEVADIZO_PANELES']);
+      expect(res.body[1]).toMatchObject({
+        tipo_porton: 'BATIENTE',
+        nombre: 'Rombo de madera',
+        material: 'MADERA',
+        fotos: ['/portones/batiente-rombo-1.jpg', '/portones/batiente-rombo-2.jpg'],
+      });
+      expect(res.body[2]).toMatchObject({ material: null, fotos: [] });
+      expect((await request(app).get('/api/catalogo/portones')).status).toBe(401);
+    });
+  });
+
   describe('Asistente: POST /api/internal/cotizaciones/parque', () => {
     let codigo;
 

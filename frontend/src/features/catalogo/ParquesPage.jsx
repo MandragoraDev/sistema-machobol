@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { useApi } from '../../hooks/useApi.js';
 import { Boton, Campo, EncabezadoPagina, ErrorApi, Insignia, claseEnlace, claseInput } from '../../components/ui.jsx';
 import { formatearBs } from '../../utils/formato.js';
+import Fotos from './Fotos.jsx';
 
 /** Agrupa los parques por línea (gama), en el orden de la lista de precios. */
 function porLinea(parques) {
@@ -14,45 +15,6 @@ function porLinea(parques) {
     grupos.get(linea).push(parque);
   }
   return [...grupos];
-}
-
-function Fotos({ parque }) {
-  const [actual, setActual] = useState(0);
-  if (parque.fotos.length === 0) {
-    return (
-      <div className="flex aspect-[4/3] items-center justify-center rounded-t-lg bg-surface/60 px-6 text-center text-sm text-stone-500">
-        Sin fotos todavía. El asistente lo ofrece solo con el precio.
-      </div>
-    );
-  }
-  return (
-    <div>
-      <a href={parque.fotos[actual]} target="_blank" rel="noopener noreferrer" title="Ver la foto en tamaño completo">
-        <img
-          src={parque.fotos[actual]}
-          alt={`${parque.nombre}, foto ${actual + 1} de ${parque.fotos.length}`}
-          className="aspect-[4/3] w-full rounded-t-lg bg-stone-100 object-cover"
-          loading="lazy"
-        />
-      </a>
-      {parque.fotos.length > 1 && (
-        <div className="flex gap-2 px-4 pt-3">
-          {parque.fotos.map((foto, i) => (
-            <button
-              key={foto}
-              type="button"
-              onClick={() => setActual(i)}
-              aria-label={`Ver foto ${i + 1}`}
-              aria-pressed={i === actual}
-              className={`size-12 overflow-hidden rounded-md ring-2 transition ${i === actual ? 'ring-primary' : 'ring-transparent hover:ring-primary/30'}`}
-            >
-              <img src={foto} alt="" className="size-full object-cover" loading="lazy" />
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 function FormParque({ parque, onCancelar, onGuardado }) {
@@ -120,7 +82,7 @@ function TarjetaParque({ parque, editable, onGuardado }) {
   const [editando, setEditando] = useState(false);
   return (
     <li className={`flex flex-col overflow-hidden rounded-lg border border-primary/15 bg-white shadow-sm ${parque.activo ? '' : 'opacity-75'}`}>
-      <Fotos parque={parque} />
+      <Fotos fotos={parque.fotos} nombre={parque.nombre} vacio="Sin fotos todavía. El asistente lo ofrece solo con el precio." />
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-semibold text-primary">{parque.nombre}</h3>

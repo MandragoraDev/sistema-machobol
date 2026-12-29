@@ -62,11 +62,12 @@ La base del sistema está en **Supabase**. Para crearla en un proyecto nuevo:
 La migración `1793620807000_proteger-api-de-supabase` activa RLS en todas las tablas y quita los permisos de `anon` y
 `authenticated`: la publishable key de Supabase no puede leer ni modificar nada. Solo el backend accede a los datos.
 
-La base tiene **contenido de prueba** para probar el sistema desplegado: usuarios `ventas.prueba@` y `taller.prueba@machobol.local`,
+La base tiene **contenido de prueba** para probar el sistema desplegado: usuarios `admin@`, `ventas@` y `taller@machobol.com`,
 trocas de ingreso, clientes "Cliente demo · …" con pedidos pagados en distintas etapas y una cotización por WhatsApp sin
 pagar. Antes de operar con clientes reales, ejecuta una sola vez
 [docs/supabase/limpiar-datos-de-prueba.sql](docs/supabase/limpiar-datos-de-prueba.sql) en el SQL Editor: borra todo eso,
 desactiva el Cedro de ejemplo y conserva el catálogo, los materiales del dueño con sus precios y el Administrador.
+Después cámbiale la contraseña de prueba al Administrador en **Usuarios**.
 
 Para cargar el inventario, ejecuta [docs/supabase/cargar-inventario-inicial.sql](docs/supabase/cargar-inventario-inicial.sql)
 en el SQL Editor. Deja activos los 12 materiales del dueño y les registra un conteo inicial abundante (154,84 m² cada
@@ -190,6 +191,7 @@ y las reuniones por agendar. En la ficha del pedido:
 | `GET /api/cotizaciones/maderas` | Admin, Ventas | Maderas con precio para un tipo de portón (y si alcanza el stock) |
 | `PUT /api/catalogo/precios/:maderaId` | Admin | Precio por m² de una madera para cada tipo de portón |
 | `GET /api/catalogo/parques` · `PUT /api/catalogo/parques/:id` | Todos · Admin | Catálogo de parques con fotos · precio, descripción y si se ofrece |
+| `GET /api/catalogo/portones` | Todos | Diseños de portón que muestra el asistente, con sus fotos |
 | `POST /api/pedidos` | Admin, Ventas | Cotiza y crea el pedido `COTIZADO` |
 | `POST /api/ventas/pedidos/:codigo/cotizar` | Admin, Ventas | Envía la cotización de una solicitud de portón: `{ precio, nota?, desde: { estado } }`; pasa a `COTIZADO` y llega al cliente por WhatsApp con la proforma |
 | `GET /api/pedidos/:codigo` · `/proforma` | Todos · Admin, Ventas | Detalle del pedido · proforma en PDF |
