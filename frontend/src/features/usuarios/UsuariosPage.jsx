@@ -30,7 +30,6 @@ export default function UsuariosPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Usuarios"
-        descripcion="Personal con acceso al panel. Cada rol ve un Dashboard y unas acciones distintas."
         acciones={!enEdicion && <Boton onClick={() => setEnEdicion('nuevo')}>Nuevo usuario</Boton>}
       />
 

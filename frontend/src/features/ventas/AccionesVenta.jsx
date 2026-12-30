@@ -165,7 +165,7 @@ export default function AccionesVenta({ pedido, rol, onHecho }) {
               <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:justify-between">
                 <p className="text-sm text-stone-700">Anticipo cubierto: se descuenta la madera y el pedido entra a la fase 1.</p>
                 <Boton
-                  variante="exito"
+                 
                   disabled={enviando}
                   className="shrink-0"
                   onClick={() => ejecutar('iniciar-produccion', 'POST', undefined, 'Producción iniciada.')}
@@ -199,7 +199,7 @@ export default function AccionesVenta({ pedido, rol, onHecho }) {
                     aria-describedby={ids.ayudaInicio}
                     className={`${claseInput} @md:flex-1`}
                   />
-                  <Boton type="submit" variante="exito" disabled={enviando || motivoInicio.trim().length < 5} className="shrink-0">
+                  <Boton type="submit" disabled={enviando || motivoInicio.trim().length < 5} className="shrink-0">
                     Iniciar producción
                   </Boton>
                 </div>

@@ -96,7 +96,6 @@ export default function ReportesPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Reportes"
-        descripcion="Cobros, pedidos y consumo de madera en un rango de fechas (hora de Bolivia). Se exportan a Excel (CSV) y a PDF."
       />
 
       <Tarjeta>

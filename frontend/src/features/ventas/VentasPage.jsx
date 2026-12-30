@@ -74,10 +74,6 @@ function SinSeleccion() {
   return (
     <div className="hidden rounded-lg border border-dashed border-stone-300 bg-white/60 p-10 text-center lg:block">
       <p className="font-medium text-primary">Elige un pedido de la lista</p>
-      <p className="mt-1 text-sm text-stone-600">
-        En su ficha se envía la cotización de un portón, se agenda la reunión, se registra el precio acordado y los pagos,
-        y se inicia la producción.
-      </p>
     </div>
   );
 }
@@ -106,7 +102,6 @@ export default function VentasPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Ventas"
-        descripcion="Cotizaciones y reuniones con los clientes."
         acciones={
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} className={claseControl} aria-label="Filtrar por etapa">
             {FILTROS.map((f) => <option key={f.valor} value={f.valor}>{f.texto}</option>)}
@@ -131,7 +126,6 @@ export default function VentasPage() {
             <>
               <p className="px-1 text-xs text-stone-500">
                 {pedidos.length === 1 ? '1 pedido' : `${pedidos.length} pedidos`}
-                {!filtro && ' · primero los portones por cotizar y las reuniones por agendar'}
               </p>
               <ul className="space-y-2">
                 {pedidos.map((p) => (

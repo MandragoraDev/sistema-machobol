@@ -38,7 +38,6 @@ export default function InventarioPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Inventario de madera"
-        descripcion="El stock se lleva en m². Las trocas se registran en pulgadas × pies y se convierten automáticamente."
         acciones={esAdmin && !maderaEnEdicion && <Boton onClick={() => setMaderaEnEdicion('nueva')}>Nueva madera</Boton>}
       />
 

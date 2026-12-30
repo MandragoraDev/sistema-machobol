@@ -29,7 +29,6 @@ export default function LogisticaPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Logística y trazabilidad"
-        descripcion="Pedidos en producción: avanzan por las 11 fases del taller, salen en ruta a instalación y quedan entregados. Cada cambio queda registrado con fecha y hora."
         acciones={
           <div className="flex rounded-md border border-stone-300 bg-white p-0.5" role="tablist" aria-label="Vista">
             {VISTAS.map((v) => (
@@ -63,7 +62,7 @@ export default function LogisticaPage() {
               Todavía no hay pedidos en producción. Aparecen aquí cuando el Admin inicia la producción desde Ventas.
             </p>
           ) : (
-            <TableroLogistico pedidos={pedidos} seleccionado={seleccionado} onSeleccionar={setSeleccionado} />
+            <TableroLogistico pedidos={pedidos} seleccionado={seleccionado} onSeleccionar={setSeleccionado} apilado={Boolean(seleccionado)} />
           )}
         </div>
 

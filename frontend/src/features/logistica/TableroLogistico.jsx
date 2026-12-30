@@ -16,12 +16,12 @@ function Tarjeta({ pedido, seleccionado, onSeleccionar }) {
       type="button"
       onClick={() => onSeleccionar(pedido.codigo)}
       aria-pressed={seleccionado}
-      className={`w-full rounded-md border bg-white p-3 text-left shadow-sm transition hover:border-primary/50 ${
+      className={`w-full self-start rounded-md border bg-white p-3 text-left shadow-sm transition hover:border-primary/50 ${
         seleccionado ? 'border-primary ring-2 ring-primary/20' : 'border-stone-200'
       }`}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold text-primary">{pedido.codigo}</span>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="whitespace-nowrap font-semibold text-primary">{pedido.codigo}</span>
         {pedido.fecha_instalacion && (
           <span className="whitespace-nowrap text-xs font-medium text-accent">Instala {formatearDia(pedido.fecha_instalacion)}</span>
         )}
@@ -36,15 +36,19 @@ function Tarjeta({ pedido, seleccionado, onSeleccionar }) {
   );
 }
 
-export default function TableroLogistico({ pedidos, seleccionado, onSeleccionar }) {
+/**
+ * `apilado`: con la ficha de un pedido abierta al costado no caben las columnas una al lado de la otra (quedaba una
+ * cortada), así que van una debajo de la otra, cada una con sus tarjetas en cuadrícula.
+ */
+export default function TableroLogistico({ pedidos, seleccionado, onSeleccionar, apilado = false }) {
   const columnas = COLUMNAS.filter((c) => !c.soloSiHay || pedidos.some((p) => p.estado === c.estado));
   return (
-    <div className="flex gap-4 overflow-x-auto pb-2">
+    <div className={apilado ? 'flex flex-col gap-4' : 'flex gap-4 overflow-x-auto pb-2'}>
       {columnas.map((columna) => {
         const enColumna = pedidos.filter((p) => p.estado === columna.estado);
         // Las columnas se reparten el ancho disponible (mínimo 18rem; en pantallas angostas, desplazamiento horizontal).
         return (
-          <section key={columna.estado} className="flex min-w-72 flex-1 flex-col rounded-lg bg-stone-100 p-3" aria-label={columna.titulo}>
+          <section key={columna.estado} className={`flex flex-1 flex-col rounded-lg bg-stone-100 p-3 ${apilado ? '' : 'min-w-72'}`} aria-label={columna.titulo}>
             <header className="mb-3">
               <h2 className="flex items-center justify-between text-sm font-semibold text-primary">
                 {columna.titulo}

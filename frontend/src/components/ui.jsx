@@ -23,7 +23,7 @@ export function Indicador({ etiqueta, valor, detalle, tono = 'neutro', className
     <div className={`rounded-md px-4 py-3 ${TONOS_INDICADOR[tono]} ${className}`}>
       <dt className="text-xs font-medium text-stone-600">{etiqueta}</dt>
       <dd className="mt-1 text-2xl font-semibold tabular-nums">{valor}</dd>
-      {detalle && <dd className="mt-0.5 text-xs text-stone-500">{detalle}</dd>}
+      {detalle && <dd className="mt-0.5 text-xs text-stone-600">{detalle}</dd>}
     </div>
   );
 }
@@ -62,8 +62,8 @@ export function Campo({ etiqueta, ayuda, children }) {
 }
 
 const VARIANTES_BOTON = {
+  // La acción principal de cada pantalla. El verde (accent) se reserva para estados: disponible, avance, pagado.
   primario: 'bg-primary text-surface hover:bg-primary/90',
-  exito: 'bg-accent text-white hover:bg-accent/90',
   secundario: 'border border-primary/30 bg-white text-primary hover:bg-primary/5',
   // Acciones que no se deshacen (anular un pedido).
   peligro: 'bg-red-700 text-white hover:bg-red-800',

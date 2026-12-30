@@ -66,7 +66,7 @@ function Sugerido({ calculo, error, onUsar }) {
         ))}
       </ul>
       <p className="mt-1 text-xs text-stone-500">
-        Con los precios del catálogo{calculo.adicionales.some((a) => a.precio == null) ? ', sin los accesorios' : ''}. El cliente no lo ve.
+        Con los precios del catálogo{calculo.adicionales.some((a) => a.precio == null) ? ', sin los accesorios' : ''}.
       </p>
       <button type="button" className={`${claseEnlace} mt-1 text-xs`} onClick={() => onUsar(Number(calculo.total_exacto).toFixed(2))}>
         Usar el sugerido
@@ -206,8 +206,8 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
           <Campo
             etiqueta="Material"
             ayuda={materialDiseno
-              ? `El diseño «${pedido.diseno.nombre}» es de ${MATERIALES[materialDiseno].toLowerCase()}: solo se proponen esos materiales.`
-              : 'Con su precio por m² para este tipo de portón. El stock es información interna.'}
+              ? `El diseño «${pedido.diseno.nombre}» es de ${MATERIALES[materialDiseno].toLowerCase()}.`
+              : undefined}
           >
             <select required value={form.madera_id} onChange={cambiar('madera_id')} className={claseInput} disabled={!maderas}>
               <option value="">{maderas ? 'Elige el material' : 'Cargando…'}</option>
@@ -234,7 +234,7 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
               value={form.alto_m} onChange={cambiar('alto_m')} className={`${claseInput} tabular-nums`} />
           </Campo>
         </div>
-        <p className="-mt-1 text-xs text-stone-500">Las del cliente; cámbialas si ya las conversaste con él.</p>
+        <p className="-mt-1 text-xs text-stone-500">Las que dio el cliente.</p>
 
         {accesorios?.length > 0 && (
           <fieldset>
@@ -243,7 +243,7 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
               {delCliente.length > 0
                 ? `El cliente pidió ${delCliente.map((a) => a.nombre.toLowerCase()).join(' y ')}: vienen marcados.`
                 : 'El cliente no pidió accesorios.'}
-              {accesorios.some((a) => a.precio == null) && ' Su precio varía: el costo de los que marques lo incluyes en el precio a cotizar.'}
+              {accesorios.some((a) => a.precio == null) && ' Su costo va dentro del precio a cotizar.'}
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {accesorios.map((a) => (
@@ -259,7 +259,7 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
 
         <Sugerido calculo={calculo} error={errorCalculo} onUsar={(precio) => setForm((actual) => ({ ...actual, precio }))} />
 
-        <Campo etiqueta="Precio a cotizar (Bs)" ayuda="El precio que verá el cliente en la proforma, con el portón y sus accesorios.">
+        <Campo etiqueta="Precio a cotizar (Bs)" ayuda="El que ve el cliente en la proforma.">
           <input type="number" required min="0.01" step="0.01" inputMode="decimal"
             value={form.precio} onChange={cambiar('precio')} className={`${claseInput} tabular-nums @md:max-w-xs`} />
         </Campo>
@@ -276,11 +276,11 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
             className={claseInput}
           />
           <p id={`${idDetalle}-ayuda`} className="mt-1 text-xs text-stone-500">
-            Sale en la proforma y, si no es muy largo, también en el mensaje de WhatsApp ({form.nota.length}/{MAX_DETALLE}).
+            Sale en la proforma ({form.nota.length}/{MAX_DETALLE}).
           </p>
         </div>
         <div className="flex justify-end">
-          <Boton type="submit" variante="exito" disabled={!valido || enviando}>Enviar cotización</Boton>
+          <Boton type="submit" disabled={!valido || enviando}>Enviar cotización</Boton>
         </div>
       </form>
 
@@ -305,7 +305,7 @@ export default function EnviarCotizacion({ pedido, onHecho }) {
         <ErrorApi error={error} />
         <div className="flex flex-wrap justify-end gap-2">
           <Boton variante="secundario" onClick={() => setConfirmando(false)} disabled={enviando}>Volver</Boton>
-          <Boton variante="exito" onClick={enviar} disabled={enviando}>Enviar al cliente</Boton>
+          <Boton onClick={enviar} disabled={enviando}>Enviar al cliente</Boton>
         </div>
       </Dialogo>
     </div>

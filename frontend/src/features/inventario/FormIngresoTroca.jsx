@@ -114,14 +114,14 @@ export default function FormIngresoTroca({ maderas, onRegistrado }) {
         <VistaPrevia piezas={piezas} ancho={ancho} largo={largo} m2={m2} madera={madera} />
       </div>
 
-      <Campo etiqueta="Observación (opcional)" ayuda="Proveedor, número de troca, etc.">
+      <Campo etiqueta="Observación (opcional)">
         <input type="text" maxLength={500} value={form.observacion} onChange={cambiar('observacion')} className={claseInput} />
       </Campo>
 
       <ErrorApi error={error} />
       {exito && <Alerta tipo="exito">{exito}</Alerta>}
 
-      <Boton type="submit" variante="exito" disabled={!valido || enviando} className="w-full">
+      <Boton type="submit" disabled={!valido || enviando} className="w-full">
         {enviando ? 'Registrando…' : 'Registrar ingreso'}
       </Boton>
     </form>

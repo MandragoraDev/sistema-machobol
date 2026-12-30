@@ -8,12 +8,6 @@ import ResumenMadera from './ResumenMadera.jsx';
 import ResumenVentas from './ResumenVentas.jsx';
 import UltimosMovimientos from './UltimosMovimientos.jsx';
 
-const DESCRIPCION_POR_ROL = {
-  ADMIN: 'Ventas, pedidos en curso y madera de un vistazo.',
-  TALLER: 'Pedidos del taller, stock de madera y registro de trocas.',
-  VENTAS: 'Reuniones con clientes, pedidos en curso y madera disponible.',
-};
-
 const FECHA_LARGA = new Intl.DateTimeFormat('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 function hoyEnLetras() {
@@ -36,10 +30,10 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo={`Hola, ${usuario.nombre.split(' ')[0]}`}
-        descripcion={`${hoyEnLetras()} · ${DESCRIPCION_POR_ROL[rol]}`}
+        descripcion={hoyEnLetras()}
         acciones={
           rol !== 'VENTAS' && (
-            <Link to="/inventario" className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90">
+            <Link to="/inventario" className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-surface hover:bg-primary/90">
               Registrar ingreso de troca
             </Link>
           )

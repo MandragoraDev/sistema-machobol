@@ -62,8 +62,7 @@ function TablaPrecios({ maderas, editable }) {
         </div>
       )}
       <p className="mt-3 text-xs text-stone-500">
-        Precio sugerido de un portón: ancho × alto × precio por m² del material. Ventas lo ajusta en la propuesta; los
-        accesorios no tienen precio fijo.
+        Precio sugerido = ancho × alto × precio por m². Ventas lo ajusta en la propuesta.
       </p>
     </Tarjeta>
   );
@@ -83,7 +82,7 @@ export default function PortonesPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Portones"
-        descripcion="Diseños que el asistente muestra por WhatsApp, con sus fotos, y el precio por m² de cada material. Las medidas, el material y los accesorios se acuerdan en la propuesta de Ventas."
+        descripcion="Los diseños que el asistente muestra por WhatsApp."
       />
       <ErrorApi error={disenos.error} />
       {!disenos.datos ? (

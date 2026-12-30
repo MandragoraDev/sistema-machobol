@@ -60,7 +60,7 @@ export default function AgendaReuniones({ className = '' }) {
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : (
         <div className="@container">
-          <div className="grid gap-6 @2xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 @2xl:grid-cols-2">
             <Lista titulo="Próximas" vacio="No hay reuniones agendadas." cantidad={proximas.length}>
               {proximas.slice(0, MAXIMO).map((p) => {
                 const fecha = new Date(p.reunion.fecha);

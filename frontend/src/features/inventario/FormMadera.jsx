@@ -59,7 +59,7 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
     <Tarjeta titulo={editando ? `Editar ${nombreMadera(madera)}` : 'Nueva madera'}>
       <form onSubmit={enviar} className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-4">
-          <Campo etiqueta="Material" ayuda="Los diseños de aluminio solo se ofrecen en aluminio.">
+          <Campo etiqueta="Material">
             <select value={form.material} onChange={cambiar('material')} className={claseInput}>
               <option value="MADERA">Madera</option>
               <option value="ALUMINIO">Aluminio</option>
@@ -73,7 +73,7 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
             <input type="number" inputMode="decimal" required min="0.01" max="999.99" step="0.01"
               value={form.espesor_pulg} onChange={cambiar('espesor_pulg')} className={claseInput} />
           </Campo>
-          <Campo etiqueta="Stock mínimo (m²)" ayuda="Por debajo de este valor aparece una alerta.">
+          <Campo etiqueta="Stock mínimo (m²)">
             <input type="number" inputMode="decimal" required min="0" step="0.0001"
               value={form.stock_minimo_m2} onChange={cambiar('stock_minimo_m2')} className={claseInput} />
           </Campo>
@@ -81,12 +81,13 @@ export default function FormMadera({ madera, onGuardado, onCancelar }) {
 
         <div className="grid gap-3 sm:grid-cols-3">
           {TIPOS_PORTON.map(({ tipo, etiqueta }) => (
-            <Campo key={tipo} etiqueta={etiqueta} ayuda="Déjalo vacío si esta madera no se ofrece para este portón.">
+            <Campo key={tipo} etiqueta={etiqueta}>
               <input type="number" inputMode="decimal" min="0.01" step="0.01"
                 value={form[tipo]} onChange={cambiar(tipo)} className={claseInput} />
             </Campo>
           ))}
         </div>
+        <p className="-mt-2 text-xs text-stone-500">Deja vacío el precio de un portón para el que esta madera no se ofrece.</p>
 
         {editando && (
           <label className="flex items-center gap-2 text-sm">

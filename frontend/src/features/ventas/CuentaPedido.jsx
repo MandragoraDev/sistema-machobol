@@ -166,7 +166,7 @@ export default function CuentaPedido({ pedido, rol, onHecho }) {
                 Todo el saldo: {formatearBs(aMonto(saldo))}
               </button>
             </div>
-            <Boton type="submit" variante="exito" disabled={enviando || !monto} className="shrink-0">
+            <Boton type="submit" disabled={enviando || !monto} className="shrink-0">
               Registrar pago
             </Boton>
           </div>

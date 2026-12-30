@@ -142,7 +142,7 @@ export default function ParquesPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Parques infantiles"
-        descripcion="Modelos que el asistente muestra por WhatsApp, con sus fotos, su precio referencial y cuántos hay en stock. El stock es interno: el cliente no lo ve, y cada venta descuenta uno al iniciar su producción."
+        descripcion="Los modelos que el asistente muestra por WhatsApp. El stock es interno: el cliente no lo ve."
         acciones={
           parques.datos && (
             <p className="text-sm text-stone-700">

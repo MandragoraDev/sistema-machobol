@@ -51,12 +51,11 @@ export default function AccionesPedido({ pedido, rol, onHecho }) {
             ejecutar('avanzar', 'POST', { desde, ...(observacion.trim() && { observacion: observacion.trim() }) }, `Pedido movido a: ${pedido.siguiente.descripcion}.`);
           }}
         >
-          <Campo etiqueta="Observación (opcional)" ayuda="Queda en el historial junto con la hora exacta y tu nombre.">
+          <Campo etiqueta="Observación (opcional)">
             <input type="text" maxLength={500} value={observacion} onChange={(e) => setObservacion(e.target.value)} className={claseInput} />
           </Campo>
-          <Boton type="submit" variante="exito" disabled={enviando} className="w-full">
-            Avanzar a: {pedido.siguiente.descripcion}
-          </Boton>
+          <p className="text-sm text-stone-700">Siguiente: <strong className="font-medium">{pedido.siguiente.descripcion}</strong></p>
+          <Boton type="submit" disabled={enviando} className="w-full">Avanzar</Boton>
         </form>
       )}
 
@@ -68,11 +67,11 @@ export default function AccionesPedido({ pedido, rol, onHecho }) {
             ejecutar('retroceder', 'POST', { desde, motivo: motivo.trim() }, `Pedido devuelto a: ${pedido.anterior.descripcion}.`);
           }}
         >
-          <Campo etiqueta="Motivo para retroceder" ayuda="Obligatorio. Solo el Admin puede retroceder un pedido, y de a un paso.">
+          <Campo etiqueta="Motivo para retroceder" ayuda={`Vuelve a: ${pedido.anterior.descripcion}.`}>
             <textarea required minLength={5} maxLength={500} rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} className={claseInput} />
           </Campo>
           <Boton type="submit" variante="secundario" disabled={enviando || motivo.trim().length < 5} className="w-full">
-            Retroceder a: {pedido.anterior.descripcion}
+            Retroceder
           </Boton>
         </form>
       )}
@@ -85,7 +84,7 @@ export default function AccionesPedido({ pedido, rol, onHecho }) {
             ejecutar('instalacion', 'PATCH', { fecha_instalacion: fecha || null }, fecha ? 'Fecha de instalación guardada.' : 'Se quitó la fecha de instalación.');
           }}
         >
-          <Campo etiqueta="Fecha de instalación" ayuda="Ordena el calendario logístico. Déjala vacía para quitarla.">
+          <Campo etiqueta="Fecha de instalación" ayuda="Déjala vacía para quitarla.">
             <input type="date" min={hoyIso()} value={fecha} onChange={(e) => setFecha(e.target.value)} className={claseInput} />
           </Campo>
           <Boton type="submit" variante="secundario" disabled={enviando || fecha === (pedido.fecha_instalacion ?? '')} className="w-full">
@@ -100,7 +99,7 @@ export default function AccionesPedido({ pedido, rol, onHecho }) {
             La producción ya está aprobada, pero faltaba madera. Cuando repongas el stock en Inventario, inicia la producción:
           </p>
           <Boton
-            variante="exito"
+           
             disabled={enviando}
             className="w-full"
             onClick={() => ejecutar('reintentar-produccion', 'POST', undefined, 'Madera descontada: el pedido entró a la fase 1.')}

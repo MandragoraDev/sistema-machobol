@@ -7,11 +7,11 @@ import EstadoSistema from './EstadoSistema.jsx';
 
 const CAMPOS_TEXTO = [
   { campo: 'ciudad', etiqueta: 'Ciudad' },
-  { campo: 'direccion', etiqueta: 'Dirección', ayuda: 'La que el bot envía cuando preguntan dónde están.' },
-  { campo: 'maps_url', etiqueta: 'Enlace de Google Maps', ayuda: 'Opcional. Se envía junto con la dirección.' },
-  { campo: 'horarios', etiqueta: 'Horario de atención', ayuda: 'Por ejemplo: «De 7:30 a 21:00».' },
+  { campo: 'direccion', etiqueta: 'Dirección' },
+  { campo: 'maps_url', etiqueta: 'Enlace de Google Maps (opcional)' },
+  { campo: 'horarios', etiqueta: 'Horario de atención' },
   { campo: 'formas_pago', etiqueta: 'Formas de pago' },
-  { campo: 'tiempo_fabricacion', etiqueta: 'Tiempo de fabricación', ayuda: 'Por ejemplo: «De 3 semanas a 1 mes por portón».' },
+  { campo: 'tiempo_fabricacion', etiqueta: 'Tiempo de fabricación' },
 ];
 
 /**
@@ -65,7 +65,6 @@ export default function ConfiguracionPage() {
     <div className="space-y-6">
       <EncabezadoPagina
         titulo="Configuración"
-        descripcion="Datos del negocio que responde el asistente de WhatsApp, anticipo para iniciar la producción, número que recibe los avisos y estado del sistema."
       />
       <ErrorApi error={error} />
       {!formulario ? (
@@ -80,7 +79,7 @@ export default function ConfiguracionPage() {
                 </Campo>
               ))}
               <div className="sm:col-span-2">
-                <Campo etiqueta="Dónde instalan" ayuda="Incluye cómo se cobra el traslado fuera de la ciudad.">
+                <Campo etiqueta="Dónde instalan">
                   <textarea required rows={3} value={formulario.cobertura} onChange={cambiar('cobertura')} className={claseInput} />
                 </Campo>
               </div>
@@ -90,10 +89,10 @@ export default function ConfiguracionPage() {
           <div className="space-y-6">
             <Tarjeta titulo="Pagos y avisos">
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-                <Campo etiqueta="Anticipo para iniciar la producción (%)" ayuda="Porcentaje del precio acordado que se pide pagar. Con un motivo, el Admin puede iniciar con menos.">
+                <Campo etiqueta="Anticipo para iniciar la producción (%)" ayuda="Del precio acordado. Con un motivo, el Admin puede iniciar con menos.">
                   <input type="number" required min="1" max="100" step="0.01" value={formulario.anticipo_pct} onChange={cambiar('anticipo_pct')} className={claseInput} />
                 </Campo>
-                <Campo etiqueta="WhatsApp del encargado" ayuda="Con código de país, p. ej. 59171234567. Recibe los avisos: solicitudes de cotización, reuniones, clientes que piden un asesor, madera insuficiente y stock bajo. Con el número de prueba de Meta, tiene que estar en su lista de destinatarios.">
+                <Campo etiqueta="WhatsApp del encargado" ayuda="Con código de país (59171234567). Recibe los avisos de cotizaciones, reuniones, asesor y stock.">
                   <input type="tel" value={formulario.whatsapp_avisos} onChange={cambiar('whatsapp_avisos')} className={claseInput} placeholder="591…" />
                 </Campo>
               </div>

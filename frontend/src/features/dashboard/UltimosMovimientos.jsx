@@ -19,7 +19,23 @@ export default function UltimosMovimientos({ movimientos, error, className = '' 
       ) : movimientos.length === 0 ? (
         <p className="text-sm text-stone-600">Aún no hay movimientos de inventario.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+        {/* En el celular, una lista: madera, tipo y cantidad; debajo, la fecha y el detalle. */}
+        <ul className="divide-y divide-stone-200 md:hidden">
+          {movimientos.map((m) => (
+            <li key={m.id} className="py-2.5 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-medium">{nombreMadera(m)}</span>
+                  <InsigniaMovimiento tipo={m.tipo} />
+                </span>
+                <span className="whitespace-nowrap tabular-nums">{formatearDeltaM2(m.cantidad_m2)}</span>
+              </div>
+              <p className="mt-0.5 truncate text-xs text-stone-500">{formatearFechaHora(m.creado_en)} · {detalleMovimiento(m)}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-stone-500">
               <tr>
@@ -47,6 +63,7 @@ export default function UltimosMovimientos({ movimientos, error, className = '' 
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Tarjeta>
   );
