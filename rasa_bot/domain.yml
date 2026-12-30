@@ -103,10 +103,15 @@ slots:
     type: list
     influence_conversation: false
     mappings:
+      # Solo como respuesta a la pregunta (2026-12-30): en "3 por 3 es mi puerta" el modelo leía «puerta» como la puerta
+      # de ingreso, y el bot ya no preguntaba los accesorios.
       - type: from_entity
         entity: accesorio
         not_intent: consultar_productos
-      # "Los dos", "ninguno" o el botón «Ninguno» (ver extract_accesorios).
+        conditions:
+          - active_loop: formulario_cotizacion
+            requested_slot: accesorios
+      # "Los dos", "ninguno", el botón «Ninguno» y lo que suma después ("y también la puerta"): ver extract_accesorios.
       - type: custom
   # Diseño elegido: su código del catálogo, u "OTRO". Solo se pregunta si hay diseños cargados para ese tipo de portón.
   diseno:
@@ -195,6 +200,7 @@ actions:
   - action_ask_medidas_confirmadas
   - action_ask_diseno
   - action_ask_accesorios
+  - action_responder_accesorio
   - action_anotar_preferencias
   - action_ask_ubicacion
   - action_mostrar_catalogo

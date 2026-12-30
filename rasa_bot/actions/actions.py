@@ -43,8 +43,11 @@ PREGUNTA_REUNION = (
 # su botón y cómo se nombra. Qué accesorio corresponde a cada tipo de portón lo decide el catálogo: el elevadizo solo
 # lleva la puerta de ingreso. El bot los pregunta (otra vez desde el 2026-12-28): uno, los dos o ninguno.
 FAMILIAS_ACCESORIO = {
-    "motor": {"prefijo": "MOTOR", "boton": "Motor", "nombre": "motor"},
-    "puerta_ingreso": {"prefijo": "PUERTA_INGRESO", "boton": "Puerta de ingreso", "nombre": "puerta de ingreso"},
+    "motor": {"prefijo": "MOTOR", "boton": "Motor", "nombre": "motor", "con_articulo": "el motor"},
+    "puerta_ingreso": {
+        "prefijo": "PUERTA_INGRESO", "boton": "Puerta de ingreso", "nombre": "puerta de ingreso",
+        "con_articulo": "la puerta de ingreso",
+    },
 }
 BOTON_NINGUNO = {"title": "Ninguno", "payload": "/negar"}
 # Con 4 opciones, WhatsApp las muestra como lista: "Motor", "Puerta de ingreso", "Motor y puerta" y "Ninguno".
@@ -567,6 +570,21 @@ class ActionPreguntarAccesorios(Action):
         return []
 
 
+class ActionResponderAccesorio(Action):
+    """Un accesorio que no responde la pregunta del formulario (la regla vuelve al formulario, que la repite): antes de
+    su turno, el bot avisa que lo pregunta en un momento; si ya lo preguntó y no lo reconoce, dice cuáles ofrece."""
+
+    def name(self) -> Text:
+        return "action_responder_accesorio"
+
+    async def run(self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict) -> List[EventType]:
+        if tracker.get_slot("requested_slot") == "accesorios" or tracker.get_slot("accesorios") is not None:
+            dispatcher.utter_message(response="utter_accesorio_desconocido")
+        else:
+            dispatcher.utter_message(text="Los accesorios se los pregunto en un momento.")
+        return []
+
+
 class ActionPreguntarUbicacion(Action):
     """Dónde se instala: la ubicación de WhatsApp o la dirección escrita. Con ella, Ventas incluye el traslado en su
     propuesta."""
@@ -659,11 +677,18 @@ class ValidarFormularioCotizacion(FormValidationAction):
     async def extract_accesorios(
         self, dispatcher: CollectingDispatcher, tracker: Tracker, domain: DomainDict
     ) -> Dict[Text, Any]:
-        # Lo que DIET no separa, solo como respuesta a la pregunta: "los dos", "ninguno" (o el botón «Ninguno», que
-        # envía /negar) y "solo la puerta" escrito con otras palabras.
+        # Solo cuenta lo que el cliente dice cuando el bot pregunta los accesorios: "3 por 3 es mi puerta" no es pedir
+        # la puerta de ingreso (2026-12-30). Lo que el modelo separa al responder lo toma el mapeo from_entity; aquí,
+        # "los dos", "ninguno" (o el botón «Ninguno», que envía /negar) y "solo la puerta" escrito con otras palabras.
+        nombrados = [e.get("value") for e in tracker.latest_message.get("entities", []) if e.get("entity") == "accesorio"]
         if tracker.get_slot("requested_slot") != "accesorios":
+            # Ya respondió: "y también la puerta" se suma a lo que eligió (ver validate_accesorios).
+            ya_respondio = tracker.get_slot("accesorios") is not None
+            if ya_respondio and nombrados and _intent(tracker) == "agregar_accesorio" and not _es_direccion(tracker):
+                familias = _normalizar_accesorios(nombrados)
+                return {"accesorios": familias} if familias else {}
             return {}
-        if any(e.get("entity") == "accesorio" for e in tracker.latest_message.get("entities", [])):
+        if nombrados:
             return {}
         texto = _texto(tracker)
         if re.search(AMBOS, texto):
@@ -704,6 +729,9 @@ class ValidarFormularioCotizacion(FormValidationAction):
                 familias = [f for f in familias if f not in otras]
                 if not familias:
                     return {"accesorios": previas if previas is not None and not preguntado else None}
+        nuevas = [f for f in familias if f not in _normalizar_accesorios(previas)]
+        if not preguntado and nuevas:
+            dispatcher.utter_message(text=f"Listo, le sumo {' y '.join(FAMILIAS_ACCESORIO[f]['con_articulo'] for f in nuevas)}.")
         return {"accesorios": familias}
 
     async def validate_diseno(

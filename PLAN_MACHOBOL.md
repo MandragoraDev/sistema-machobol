@@ -899,6 +899,10 @@ COTIZADO ──"quiero reunión"──► REUNIÓN SOLICITADA ──el asesor fi
     sin precio (`POST /api/internal/solicitudes-porton` acepta `accesorios`, solo activos y compatibles), y en Ventas
     la propuesta los trae marcados. La madera sigue sin preguntarse. Hay que reentrenar el modelo de Rasa (cambió el
     dominio). Pruebas: backend 250 y asistente 111.
+  - **Arreglo (2026-12-30):** en una prueba, «3 por 3 es mi puerta» anotó la puerta de ingreso y el bot no preguntó los
+    accesorios. Ahora el accesorio solo se toma como respuesta a su pregunta (y lo que el cliente suma después, «y
+    también la puerta», con confirmación); antes de su turno el bot avisa que lo pregunta en un momento. Pruebas del
+    asistente: 114. Nuevo modelo de Rasa.
 - **Anulación sin aviso al cliente** (decidido el 2026-12-09).
 - Rendimiento medido en el servidor desplegado, con los números finales para la tesis.
 - [x] **Procedimiento de reentrenamiento del NLU preparado (2026-12-05):** [docs/REENTRENAMIENTO_NLU.md](docs/REENTRENAMIENTO_NLU.md).

@@ -30,7 +30,7 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 | Intenciones del asistente (NLU) | 20, con 566 ejemplos de entrenamiento |
 | F1 ponderado (validación cruzada de 5 particiones) | intenciones 0,892 y entidades 0,901 (mínimo exigido: 0,85) |
 | Pruebas automatizadas del backend | 250 en 22 suites, todas aprobadas |
-| Pruebas automatizadas del asistente | 111, todas aprobadas |
+| Pruebas automatizadas del asistente | 114, todas aprobadas |
 | Casos de prueba de aceptación (UAT) | 48 |
 | Contenedores en producción | 5 |
 
@@ -81,8 +81,10 @@ Todas las cifras están verificadas sobre el código, las pruebas y la base de p
 
 **Si el cliente nombra una madera** («de tajibo»), el asistente no la pregunta ni la valida. La anota para Ventas («Lo
 anoto para nuestra encargada de ventas…») y sigue con la solicitud. Lo anotado llega a la ficha del pedido como
-observación y en el aviso al encargado. **Si nombra un accesorio antes de la pregunta** («con motor»), ya cuenta como
-respuesta: no se le vuelve a preguntar y el resumen lo muestra.
+observación y en el aviso al encargado. **Los accesorios solo cuentan como respuesta a su pregunta:** si el cliente
+nombra uno antes («con motor»), el asistente le dice que se lo pregunta en un momento, y una palabra suelta como
+«puerta» en «3 por 3 es mi puerta» no agrega nada. Después de responder puede sumar otro («y también la puerta») y el
+asistente lo confirma.
 
 **Los accesorios se preguntan otra vez desde el 28 de diciembre.** El 23 se había quitado la pregunta; en las pruebas
 del asistente se vio que el cliente no tenía cómo elegirlos.
@@ -573,7 +575,7 @@ con las migraciones 10 a 18 y con las cifras del NLU de la sección 5.4.
   - los accesorios sin precio y los que elige el cliente en el asistente;
   - el catálogo y el inventario de parques, la anulación, los reportes y los indicadores;
   - el registro de mensajes no entendidos.
-- **Asistente:** 111 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La
+- **Asistente:** 114 pruebas unitarias de las acciones y de las herramientas de reentrenamiento, todas aprobadas. La
   validación de los datos de Rasa no encontró conflictos entre historias.
 
 ### 13.2 Pruebas de estrés y de resistencia (objetivo específico 6, R-14)

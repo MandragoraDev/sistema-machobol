@@ -26,6 +26,7 @@ from actions.actions import (
     ActionPreguntarDiseno,
     ActionPreguntarUbicacion,
     ActionRecibirUbicacion,
+    ActionResponderAccesorio,
     ActionSolicitarCotizacion,
     ActionVerCotizacion,
     ValidarFormularioConfirmarPedido,
@@ -197,6 +198,46 @@ class Accesorios(unittest.TestCase):
         self.assertEqual(extraer("no", "negar", pregunta="medidas_confirmadas"), {})
         self.assertEqual(extraer("sí", "confirmar"), {})
 
+    def test_solo_cuenta_lo_que_responde_a_la_pregunta(self):
+        # Prueba del 2026-12-30: "3 por 3 es mi puerta" anotaba la puerta de ingreso y el bot ya no preguntaba.
+        formulario = ValidarFormularioCotizacion()
+        puerta = [{"entity": "accesorio", "value": "puerta_ingreso"}]
+
+        def extraer(texto, intent, pregunta, slots=None, entidades=puerta):
+            t = tracker(slots or {}, texto, entidades, pregunta=pregunta, intent=intent)
+            return correr(formulario.extract_accesorios(CollectingDispatcher(), t, {}))
+
+        self.assertEqual(extraer("3 por 3 es mi puerta", "informar_medidas", "ancho"), {})
+        self.assertEqual(extraer("con la puerta", "agregar_accesorio", "diseno"), {})
+        # Ya respondió (aunque fuera «Ninguno»): "y también la puerta" se suma.
+        self.assertEqual(extraer("y también la puerta", "agregar_accesorio", "ubicacion", {"accesorios": ["motor"]}),
+                         {"accesorios": ["puerta_ingreso"]})
+        self.assertEqual(extraer("mejor con puerta", "agregar_accesorio", "ubicacion", {"accesorios": []}),
+                         {"accesorios": ["puerta_ingreso"]})
+        # La dirección escrita no es un accesorio.
+        self.assertEqual(extraer("calle 3, frente a la puerta del mercado", "agregar_accesorio", "ubicacion",
+                                 {"accesorios": []}), {})
+
+    def test_el_dominio_solo_toma_el_accesorio_como_respuesta_a_su_pregunta(self):
+        import pathlib
+        import yaml
+        dominio = yaml.safe_load((pathlib.Path(__file__).parents[1] / "domain.yml").read_text(encoding="utf-8"))
+        de_entidad = [m for m in dominio["slots"]["accesorios"]["mappings"] if m["type"] == "from_entity"]
+        self.assertEqual(len(de_entidad), 1)
+        self.assertEqual(de_entidad[0]["conditions"],
+                         [{"active_loop": "formulario_cotizacion", "requested_slot": "accesorios"}])
+        self.assertIn("accesorios", dominio["forms"]["formulario_cotizacion"]["required_slots"])
+
+    def test_un_accesorio_antes_de_su_pregunta(self):
+        def responder(slots, pregunta):
+            dispatcher = CollectingDispatcher()
+            correr(ActionResponderAccesorio().run(dispatcher, tracker(slots, "con motor", pregunta=pregunta), {}))
+            return dispatcher.messages[0]
+
+        self.assertEqual(responder({}, "diseno")["text"], "Los accesorios se los pregunto en un momento.")
+        self.assertEqual(responder({}, "accesorios")["response"], "utter_accesorio_desconocido")
+        self.assertEqual(responder({"accesorios": []}, "ubicacion")["response"], "utter_accesorio_desconocido")
+
     def validar(self, valor, slots=None, pregunta="accesorios", intent="agregar_accesorio", eventos=None, texto="x"):
         dispatcher = CollectingDispatcher()
         t = tracker({"tipo_porton": "corredizo", **(slots or {})}, texto, pregunta=pregunta, intent=intent, eventos=eventos)
@@ -208,10 +249,11 @@ class Accesorios(unittest.TestCase):
         self.assertEqual(self.validar(["motor"]), ({"accesorios": ["motor"]}, []))
         self.assertEqual(self.validar(["ambos"]), ({"accesorios": ["motor", "puerta_ingreso"]}, []))
         self.assertEqual(self.validar([], intent="negar"), ({"accesorios": []}, []))
-        # "También con puerta" se suma a lo que ya eligió.
+        # "También con puerta" se suma a lo que ya eligió, y el bot lo confirma.
         eventos = [{"event": "slot", "name": "accesorios", "value": ["motor"]}, {"event": "user", "text": "y la puerta"}]
-        self.assertEqual(self.validar(["puerta_ingreso"], pregunta="ubicacion", eventos=eventos),
-                         ({"accesorios": ["motor", "puerta_ingreso"]}, []))
+        resultado, mensajes = self.validar(["puerta_ingreso"], pregunta="ubicacion", eventos=eventos)
+        self.assertEqual(resultado, {"accesorios": ["motor", "puerta_ingreso"]})
+        self.assertEqual(mensajes[0]["text"], "Listo, le sumo la puerta de ingreso.")
 
     def test_un_accesorio_que_no_ofrecemos(self):
         resultado, mensajes = self.validar(["rejas"])
